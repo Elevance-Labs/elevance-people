@@ -43,7 +43,7 @@ import {
   type OffboardingSummary,
 } from '../lib/offboarding'
 import { PASSWORD_MIN_LENGTH, generatePassword, setEmployeePassword } from '../lib/passwordLogin'
-import type { Department, Designation, Employee, Onboarding } from '../lib/types'
+import type { Department, Designation, DirectoryEntry, Employee, Onboarding, OrgNode } from '../lib/types'
 
 const EMPTY = {
   employee_number: '',
@@ -141,6 +141,47 @@ async function loadChecklists(employeeId: string): Promise<Checklists | string> 
   }
 }
 
+// Their place in the org chart, set from the Manager field: not in it, at the
+// top (no manager), or under someone. Saved to org_chart_nodes after the
+// record, so a new employee can be placed too.
+const NOT_IN_CHART = ''
+const TOP_OF_CHART = 'top'
+type Chart = { people: DirectoryEntry[]; nodes: OrgNode[] }
+
+async function loadChart(): Promise<Chart | string> {
+  const [directory, chart] = await Promise.all([
+    supabase.from('employee_directory').select('*').order('full_name'),
+    supabase.from('org_chart_nodes').select('employee_id, manager_id'),
+  ])
+  const failure = directory.error ?? chart.error
+  if (failure) return failure.message
+  return { people: directory.data as DirectoryEntry[], nodes: chart.data as OrgNode[] }
+}
+
+function chartPlace(nodes: OrgNode[], employeeId: string | undefined) {
+  const node = nodes.find((n) => n.employee_id === employeeId)
+  return node ? (node.manager_id ?? TOP_OF_CHART) : NOT_IN_CHART
+}
+
+// Writes the change, if any: a manager not yet in the chart goes in at the
+// top first (the chart's rows point at each other). Taking someone out lifts
+// their reports to their manager (org_chart_remove).
+async function saveChartPlace(nodes: OrgNode[], employeeId: string, place: string): Promise<string | null> {
+  if (place === chartPlace(nodes, employeeId)) return null
+  const chart = supabase.from('org_chart_nodes')
+  if (place === NOT_IN_CHART)
+    return (await supabase.rpc('org_chart_remove', { p_employee_id: employeeId })).error?.message ?? null
+  const managerId = place === TOP_OF_CHART ? null : place
+  if (managerId && !nodes.some((n) => n.employee_id === managerId)) {
+    const { error } = await chart.insert({ employee_id: managerId, manager_id: null })
+    if (error) return error.message
+  }
+  const { error } = nodes.some((n) => n.employee_id === employeeId)
+    ? await chart.update({ manager_id: managerId }).eq('employee_id', employeeId)
+    : await chart.insert({ employee_id: employeeId, manager_id: managerId })
+  return error?.message ?? null
+}
+
 // On an existing record the documents get their own tab, kept in the URL
 // (?tab=documents) so it can be linked to.
 const TABS = [
@@ -178,6 +219,8 @@ export default function EmployeeForm() {
   const [starting, setStarting] = useState(false)
   const [departments, setDepartments] = useState<Department[]>([])
   const [designations, setDesignations] = useState<Designation[]>([])
+  const [chart, setChart] = useState<Chart>({ people: [], nodes: [] })
+  const [manager, setManager] = useState(NOT_IN_CHART)
 
   useEffect(() => {
     Promise.all([
@@ -198,38 +241,62 @@ export default function EmployeeForm() {
   const departmentDesignations = designations.filter((d) => d.department_id === form.department_id)
   const password = form.login_method === 'password'
 
+  // Anyone but themselves, those who have left, and those below them in the
+  // chart (the database refuses a loop too).
+  const managerOf = new Map(chart.nodes.map((n) => [n.employee_id, n.manager_id]))
+  const isBelow = (personId: string) => {
+    for (let cur = managerOf.get(personId); cur; cur = managerOf.get(cur)) if (cur === id) return true
+    return false
+  }
+  const managerOptions = chart.people.filter(
+    (p) =>
+      p.id === manager ||
+      (p.id !== id && p.status !== 'left' && p.status !== 'terminated' && !(id && isBelow(p.id))),
+  )
+  const placeBefore = chartPlace(chart.nodes, id)
+  const hasReports = !!id && chart.nodes.some((n) => n.manager_id === id)
+
   useEffect(() => {
     setChecklists(null)
     setChecklistError(null)
     if (!id) {
       setEmployee(null)
       setForm(EMPTY)
-      return
     }
     setLoading(true)
-    Promise.all([supabase.from('employees').select('*').eq('id', id).maybeSingle(), loadChecklists(id)]).then(
-      ([{ data, error: loadError }, lists]) => {
-        if (loadError) setError(loadError.message)
-        else if (!data) setError('Employee not found.')
-        else {
-          setEmployee(data as Employee)
-          setForm(toForm(data as Employee))
-        }
-        if (typeof lists === 'string') setChecklistError(lists)
-        else setChecklists(lists)
-        setLoading(false)
-      },
-    )
+    Promise.all([
+      id ? supabase.from('employees').select('*').eq('id', id).maybeSingle() : null,
+      id ? loadChecklists(id) : null,
+      loadChart(),
+    ]).then(([record, lists, chartRes]) => {
+      if (record?.error) setError(record.error.message)
+      else if (record && !record.data) setError('Employee not found.')
+      else if (record) {
+        setEmployee(record.data as Employee)
+        setForm(toForm(record.data as Employee))
+      }
+      if (typeof lists === 'string') setChecklistError(lists)
+      else if (lists) setChecklists(lists)
+      if (typeof chartRes === 'string') setError(chartRes)
+      else {
+        setChart(chartRes)
+        setManager(chartPlace(chartRes.nodes, id))
+      }
+      setLoading(false)
+    })
   }, [id])
 
-  // A record just created arrives with { offer: 'onboarding' }: offered once,
-  // then the state is dropped so a reload doesn't offer it again.
-  const requested = (location.state as { offer?: Kind } | null)?.offer
+  // A record just created arrives with { offer: 'onboarding' } (and the
+  // org chart's refusal, if placing them failed): shown once, then the state
+  // is dropped so a reload doesn't show it again.
+  const arrived = location.state as { offer?: Kind; chartError?: string } | null
   useEffect(() => {
-    if (!requested || !employee || !checklists) return
-    if (requested === 'onboarding' && canStartOnboarding(employee.status, checklists.onboarding)) setOffer('onboarding')
+    if (!arrived || !employee || !checklists) return
+    if (arrived.offer === 'onboarding' && canStartOnboarding(employee.status, checklists.onboarding))
+      setOffer('onboarding')
+    if (arrived.chartError) setError(`Created, but not placed in the org chart: ${arrived.chartError}`)
     navigate(`${location.pathname}${location.search}`, { replace: true })
-  }, [requested, employee, checklists, navigate, location.pathname, location.search])
+  }, [arrived, employee, checklists, navigate, location.pathname, location.search])
 
   const offboardingInProgress = !!checklists?.offboardings.some((o) => o.status === 'in_progress')
 
@@ -262,15 +329,25 @@ export default function EmployeeForm() {
     )
       .select()
       .single()
-    setBusy(false)
-    if (saveError) return setError(friendlyError(saveError, form))
+    if (saveError) {
+      setBusy(false)
+      return setError(friendlyError(saveError, form))
+    }
 
     const saved = data as Employee
+    const chartError = await saveChartPlace(chart.nodes, saved.id, manager)
+    setBusy(false)
     if (id) {
       const statusBefore = employee?.status
       setEmployee(saved)
       setForm(toForm(saved))
-      setNotice('Changes saved')
+      const chartRes = await loadChart()
+      if (typeof chartRes !== 'string') {
+        setChart(chartRes)
+        setManager(chartPlace(chartRes.nodes, saved.id))
+      }
+      if (chartError) setError(`Saved, but the manager was not changed: ${chartError}`)
+      else setNotice('Changes saved')
       // A status change may have started or cancelled an offboarding; and
       // someone now leaving without one is offered it.
       if (saved.status !== statusBefore) {
@@ -283,7 +360,10 @@ export default function EmployeeForm() {
     } else {
       navigate(`/employees/${saved.id}`, {
         replace: true,
-        state: canStartOnboarding(saved.status, null) ? { offer: 'onboarding' } : undefined,
+        state: {
+          ...(canStartOnboarding(saved.status, null) ? { offer: 'onboarding' } : {}),
+          ...(chartError ? { chartError } : {}),
+        },
       })
     }
   }
@@ -394,7 +474,32 @@ export default function EmployeeForm() {
         <Stack spacing={3}>
           <Box component="form" onSubmit={save}>
             <Stack spacing={3}>
-              <Section title="Employment" description="Role, status and access to Elevance People.">
+              <Section
+                title="Status"
+                description="Where they stand with the company. Probation, extended probation, active and notice period can sign in."
+              >
+                <Cell>
+                  <TextField
+                    {...field('status', 'Status', {
+                      select: true,
+                      // Mirrors employees_offboarding.
+                      helperText:
+                        form.status === 'notice_period' && employee?.status !== 'notice_period' && !offboardingInProgress
+                          ? 'Saving starts their offboarding'
+                          : employee &&
+                              offboardingInProgress &&
+                              LEAVING_STATUSES.includes(employee.status) &&
+                              WORKING_STATUSES.includes(form.status as Employee['status'])
+                            ? 'Saving cancels their offboarding'
+                            : undefined,
+                    })}
+                  >
+                    {options(STATUS_LABELS)}
+                  </TextField>
+                </Cell>
+              </Section>
+
+              <Section title="Employment" description="Their record and dates with the company.">
                 <Cell>
                   <TextField {...field('full_name', 'Full name', { required: true })} />
                 </Cell>
@@ -429,20 +534,25 @@ export default function EmployeeForm() {
                   />
                 </Cell>
                 <Cell>
-                  <TextField
-                    {...field('login_method', 'Sign-in', {
-                      select: true,
-                      disabled: !isCompanyAdmin,
-                      helperText: !isCompanyAdmin
-                        ? 'Only a company admin can change this'
-                        : password
-                          ? 'For someone without a company Google account. Save, then set their password.'
-                          : undefined,
-                    })}
-                  >
-                    {options(LOGIN_METHOD_LABELS)}
+                  <TextField {...field('employment_type', 'Employment type', { select: true })}>
+                    {options(EMPLOYMENT_TYPE_LABELS)}
                   </TextField>
                 </Cell>
+                <Cell>
+                  <TextField {...field('date_of_joining', 'Date of joining', { type: 'date', required: true })} />
+                </Cell>
+                <Cell>
+                  <TextField {...field('probation_end_date', 'Probation end date', { type: 'date' })} />
+                </Cell>
+                <Cell>
+                  <TextField {...field('date_of_separation', 'Date of separation', { type: 'date' })} />
+                </Cell>
+              </Section>
+
+              <Section
+                title="Department"
+                description="Where they work, and who they report to in the org chart."
+              >
                 <Cell>
                   <TextField
                     {...field('department_id', 'Department', {
@@ -498,37 +608,57 @@ export default function EmployeeForm() {
                   </TextField>
                 </Cell>
                 <Cell>
-                  <TextField {...field('employment_type', 'Employment type', { select: true })}>
-                    {options(EMPLOYMENT_TYPE_LABELS)}
+                  <TextField
+                    label="Manager"
+                    fullWidth
+                    select
+                    value={manager}
+                    onChange={(e) => setManager(e.target.value)}
+                    helperText={
+                      manager === placeBefore
+                        ? undefined
+                        : manager === NOT_IN_CHART
+                          ? hasReports
+                            ? 'Saving takes them off the org chart; their reports move up to their manager'
+                            : 'Saving takes them off the org chart'
+                          : manager !== TOP_OF_CHART && !managerOf.has(manager)
+                            ? 'Not in the org chart yet: saving adds them at the top'
+                            : 'Saving moves them in the org chart'
+                    }
+                  >
+                    <MenuItem value={NOT_IN_CHART}>
+                      <em>Not in the org chart</em>
+                    </MenuItem>
+                    <MenuItem value={TOP_OF_CHART}>
+                      <em>No manager (top of the chart)</em>
+                    </MenuItem>
+                    {managerOptions.map((p) => (
+                      <MenuItem key={p.id} value={p.id}>
+                        {p.full_name}
+                      </MenuItem>
+                    ))}
                   </TextField>
                 </Cell>
+              </Section>
+
+              <Section
+                title="People Software"
+                description="How they sign in to Elevance People, and what they can do there."
+              >
                 <Cell>
                   <TextField
-                    {...field('status', 'Status', {
+                    {...field('login_method', 'Sign-in', {
                       select: true,
-                      // Mirrors employees_offboarding.
-                      helperText:
-                        form.status === 'notice_period' && employee?.status !== 'notice_period' && !offboardingInProgress
-                          ? 'Saving starts their offboarding'
-                          : employee &&
-                              offboardingInProgress &&
-                              LEAVING_STATUSES.includes(employee.status) &&
-                              WORKING_STATUSES.includes(form.status as Employee['status'])
-                            ? 'Saving cancels their offboarding'
-                            : undefined,
+                      disabled: !isCompanyAdmin,
+                      helperText: !isCompanyAdmin
+                        ? 'Only a company admin can change this'
+                        : password
+                          ? 'For someone without a company Google account. Save, then set their password.'
+                          : undefined,
                     })}
                   >
-                    {options(STATUS_LABELS)}
+                    {options(LOGIN_METHOD_LABELS)}
                   </TextField>
-                </Cell>
-                <Cell>
-                  <TextField {...field('date_of_joining', 'Date of joining', { type: 'date', required: true })} />
-                </Cell>
-                <Cell>
-                  <TextField {...field('probation_end_date', 'Probation end date', { type: 'date' })} />
-                </Cell>
-                <Cell>
-                  <TextField {...field('date_of_separation', 'Date of separation', { type: 'date' })} />
                 </Cell>
                 <Cell>
                   <TextField

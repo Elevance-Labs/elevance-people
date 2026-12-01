@@ -86,7 +86,99 @@ await settle()
 check('only the new department\'s designations are offered',
   options().map((o) => o.textContent).join() === 'None,HR Generalist', options().map((o) => o.textContent).join())
 
+// ---------------- sections, and the manager in the org chart ----------------
+reset()
+signInAs(PEOPLE.hr)
+await mountApp('/employees/e-sara')
+const sections = [...document.querySelectorAll('form .MuiTypography-subtitle1')].map((h) => h.textContent).join()
+check('the form is in sections, status first on its own',
+  sections === 'Status,Employment,Department,People Software,Personal,Bank', sections)
+const inSection = (title: string, label: string) =>
+  !!field(label, [...document.querySelectorAll('form .MuiPaper-root')].find((p) => p.querySelector('.MuiTypography-subtitle1')?.textContent === title)!)
+check('Department holds the department, designation and manager',
+  inSection('Department', 'Department') && inSection('Department', 'Designation') && inSection('Department', 'Manager'))
+check('People Software holds the sign-in and access role', inSection('People Software', 'Sign-in') && inSection('People Software', 'Access role'))
+check('the manager is their parent in the org chart', valueOf('Manager') === 'e-amna', valueOf('Manager'))
+
+captured.calls.length = 0
+await click(button('Save changes'))
+check('saving with the manager unchanged leaves the org chart alone',
+  captured.calls.includes('employees.update') &&
+    !captured.calls.some((c) => c.includes('org_chart') && !c.endsWith('.select')), captured.calls.join())
+
+await choose('Manager', 'Bilal Ahmed')
+check('a manager not yet in the chart is said to be added at the top',
+  field('Manager')?.textContent?.includes('Not in the org chart yet: saving adds them at the top'))
+captured.calls.length = 0
+await click(button('Save changes'))
+check('saving writes the record, then places the manager, then moves them under the manager',
+  captured.calls.join() === 'employees.update,org_chart_nodes.insert,org_chart_nodes.update,employee_directory.select,org_chart_nodes.select',
+  captured.calls.join())
+check('…the manager goes in at the top',
+  JSON.stringify(captured.inserts.find((i) => i.table === 'org_chart_nodes')?.rows) ===
+    JSON.stringify([{ employee_id: 'e-bilal', manager_id: null }]), JSON.stringify(captured.inserts))
+const reparent = captured.updates.find((u) => u.table === 'org_chart_nodes')
+check('…and she reports to him',
+  JSON.stringify(reparent?.values) === '{"manager_id":"e-bilal"}' &&
+    JSON.stringify(reparent?.filters) === JSON.stringify([['employee_id', 'eq', 'e-sara']]), JSON.stringify(reparent))
+check('…which the form then shows', valueOf('Manager') === 'e-bilal' && text().includes('Changes saved'))
+
+await choose('Manager', 'No manager (top of the chart)')
+failNext('org_chart_nodes.update', { message: 'A person cannot report to someone below them in the chart.' })
+await click(button('Save changes'))
+check('a refused move says the record saved but the manager did not',
+  text().includes('Saved, but the manager was not changed: A person cannot report to someone below them in the chart.'))
+
+await choose('Manager', 'Not in the org chart')
+await click(button('Save changes'))
+check('taking someone off the chart goes through org_chart_remove',
+  JSON.stringify(captured.rpcs.filter((r) => r.name === 'org_chart_remove').map((r) => r.args)) ===
+    JSON.stringify([{ p_employee_id: 'e-sara' }]), JSON.stringify(captured.rpcs))
+
+reset()
+signInAs(PEOPLE.hr)
+await mountApp('/employees/e-amna')
+check('taking a manager off the chart warns that their reports move up', await (async () => {
+  await choose('Manager', 'Not in the org chart')
+  return field('Manager')?.textContent?.includes('their reports move up to their manager')
+})())
+field('Manager')!.querySelector('[role="combobox"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+await settle()
+check('the manager offered is never themselves, someone who left, or someone below them',
+  options().map((o) => o.textContent).join() === 'Not in the org chart,No manager (top of the chart),Bilal Ahmed',
+  options().map((o) => o.textContent).join())
+
 // ---------------- a new employee ----------------
+reset()
+signInAs(PEOPLE.hr)
+await mountApp('/employees/new')
+check('a new record starts outside the org chart', valueOf('Manager') === '', valueOf('Manager'))
+await type('Full name', 'Zara Ali')
+await type('Company email', 'zara@elevancelabs.com')
+await type('Date of joining', '2026-07-01')
+await choose('Manager', 'Sara Iqbal')
+await click(button('Create employee'))
+const newId = captured.inserts.find((i) => i.table === 'employees') && table('employees').at(-1)?.id
+check('a new record is placed under their manager once it exists',
+  JSON.stringify(captured.inserts.find((i) => i.table === 'org_chart_nodes')?.rows) ===
+    JSON.stringify([{ employee_id: newId, manager_id: 'e-sara' }]), JSON.stringify(captured.inserts))
+check('…and opens showing them', (await waitFor(() => location.pathname === `/employees/${newId}`)) &&
+  valueOf('Manager') === 'e-sara', valueOf('Manager'))
+
+reset()
+signInAs(PEOPLE.hr)
+await mountApp('/employees/new')
+await type('Full name', 'Zara Ali')
+await type('Company email', 'zara@elevancelabs.com')
+await type('Date of joining', '2026-07-01')
+await choose('Manager', 'Sara Iqbal')
+failNext('org_chart_nodes.insert', { message: 'permission denied for table org_chart_nodes' })
+await click(button('Create employee'))
+check('if placing a new record fails, it still opens and says so',
+  (await waitFor(() => location.pathname.startsWith('/employees/new-'))) &&
+    (await waitFor(() => text().includes('Created, but not placed in the org chart: permission denied for table org_chart_nodes'))),
+  text().slice(0, 400))
+
 reset()
 signInAs(PEOPLE.hr)
 await mountApp('/employees/new')

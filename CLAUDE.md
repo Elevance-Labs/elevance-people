@@ -212,7 +212,9 @@ behaviour).
   on edit, tabs *Details* and *Documents* (tab in `?tab=`; deleted documents
   behind *Show deleted*). Roles, and on edit the company email, are only sent
   by company admins, as is the sign-in method; delete and, for a password
-  login, *Set password* are company-admin only. On edit, a card shows the
+  login, *Set password* are company-admin only. Details are in sections
+  (status first); *Manager* is the person's org chart place, written to
+  `org_chart_nodes` after the record (HR's writes, as on the chart). On edit, a card shows the
   onboarding and latest offboarding (link, or start where the RPC allows);
   creating someone joining offers the onboarding, and a status change to
   notice / left / terminated with none offers the offboarding.
