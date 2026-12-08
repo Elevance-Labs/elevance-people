@@ -1974,6 +1974,44 @@ language sql stable security definer set search_path = '' as $$
    order by l.start_date, e.full_name;
 $$;
 
+-- Birthdays and work anniversaries, for everyone's dashboard: people who may
+-- log in whose birthday (date of birth set) or joining anniversary (a year
+-- or more) falls this week, Monday to Sunday (Pakistan time, as
+-- company_today), days already past included.
+-- The next date only, never the date of birth or its year; years for an
+-- anniversary only. A 29 February falls on the 28th in other years.
+-- Empty unless the caller is a bound employee.
+create function public.celebrations()
+returns table (employee_id uuid, full_name text, kind text, on_date date, years integer)
+language sql stable security definer set search_path = '' as $$
+  with week as (select date_trunc('week', (now() at time zone 'Asia/Karachi')::date)::date as d),
+  dates as (
+    select e.id, e.full_name, 'birthday'::text as kind, e.dob as since
+      from public.employees e
+     where e.dob is not null and public.is_login_status(e.status)
+    union all
+    select e.id, e.full_name, 'anniversary', e.date_of_joining
+      from public.employees e
+     where public.is_login_status(e.status)
+  )
+  select p.id, p.full_name, p.kind, n.on_date,
+         case when p.kind = 'anniversary'
+              then extract(year from n.on_date)::integer - extract(year from p.since)::integer end
+    from dates p
+   cross join week t
+   cross join lateral (
+     select min(o.d) as on_date
+       from (select (p.since + make_interval(
+                       years => extract(year from t.d)::integer + k - extract(year from p.since)::integer))::date as d
+               from (values (0), (1)) v (k)) o
+      where o.d >= t.d
+   ) n
+   where (select public.current_employee_id()) is not null
+     and n.on_date > p.since
+     and n.on_date <= t.d + 6
+   order by n.on_date, p.kind desc, p.full_name;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Public functions: the only way in for someone who isn't signed in (the
 -- public job page). Executable by anon.
@@ -4589,6 +4627,8 @@ grant execute on function public.my_payslips() to authenticated;
 -- Who's off: everyone's dashboard.
 revoke execute on function public.who_is_off() from public, anon, authenticated;
 grant execute on function public.who_is_off() to authenticated;
+revoke execute on function public.celebrations() from public, anon, authenticated;
+grant execute on function public.celebrations() to authenticated;
 
 -- Equipment requests: anyone signed in, for themselves.
 revoke execute on function public.equipment_request(text), public.my_equipment_requests()

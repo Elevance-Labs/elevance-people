@@ -1563,6 +1563,42 @@ const RPCS: Record<string, (args: Row) => unknown> = {
       }))
   },
 
+  // Birthdays (date of birth set) and joining anniversaries (a year or more)
+  // of people who may log in, this week (Monday to Sunday): name, the date
+  // and an anniversary's years. 29 Feb falls on the 28th in other years.
+  celebrations: () => {
+    if (!authState.bound) return []
+    const now = new Date()
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
+    const weekStart = iso(monday)
+    const horizon = iso(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6))
+    const next = (since: string) => {
+      const [y, m, d] = since.split('-').map(Number)
+      for (const year of [monday.getFullYear(), monday.getFullYear() + 1]) {
+        const last = new Date(year, m, 0).getDate()
+        const on = iso(new Date(year, m - 1, Math.min(d, last)))
+        if (on >= weekStart) return { on, years: year - y }
+      }
+      return null
+    }
+    const rows: Row[] = []
+    for (const e of rowsIn('employees')) {
+      if (!['probation', 'extended_probation', 'active', 'notice_period'].includes(String(e.status))) continue
+      const dates: [string, unknown][] = [['birthday', e.dob], ['anniversary', e.date_of_joining]]
+      for (const [kind, since] of dates) {
+        if (!since) continue
+        const n = next(String(since))
+        if (!n || n.years < 1 || n.on > horizon) continue
+        rows.push({ employee_id: e.id, full_name: e.full_name, kind, on_date: n.on, years: kind === 'anniversary' ? n.years : null })
+      }
+    }
+    return rows.sort((a, b) =>
+      String(a.on_date).localeCompare(String(b.on_date)) || String(b.kind).localeCompare(String(a.kind)) ||
+      String(a.full_name).localeCompare(String(b.full_name)))
+  },
+
   // The caller's equipment: description, identifier and date only, newest
   // first (and name, the previous build's copy of description).
   my_equipment: () =>

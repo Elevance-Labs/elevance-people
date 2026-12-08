@@ -194,7 +194,9 @@ behaviour).
   unscored until rated), pinned announcements (body
   only; *View all* opens the drawer in `components/Announcements.tsx` with the
   last 4 months') beside who's off (`who_is_off`, avatars: today, next 30 days),
-  own upcoming leave (no balance), upcoming holidays, then the company values
+  celebrations this week (`celebrations`, Mon–Sun: one card, birthdays and
+  work anniversaries split by a divider, each only when it has someone),
+  own upcoming leave (no balance) beside upcoming holidays, then the company values
   (static, in `components/CompanyValues.tsx`).
 - `/resources` — everyone: tab *Work ethics* (the remote work &
   collaboration guidelines, static, in `components/WorkingGuidelines.tsx`),
@@ -455,6 +457,9 @@ Full detail in `supabase/schema.sql`.
   `leave_balances` returns quota/approved/pending per type for one person-year.
   `who_is_off` — everyone's dashboard: approved leave of login statuses,
   today to 30 days out, name and dates only (no type or reason).
+  `celebrations` — everyone's dashboard: birthdays (date of birth set) and
+  joining anniversaries (a year on) of login statuses, this week (Mon–Sun);
+  name, the coming date and an anniversary's years, never the date of birth.
 - `departments` → `designations` → `kpis` and `expectations` — company
   config; everyone reads, company admins write departments and designations,
   HR KPIs and expectations. A department has a `business_function` enum (production, growth,

@@ -6,7 +6,9 @@ import { supabase } from '../../lib/supabase'
 import { formatDateRange, formatDays } from '../../lib/constants'
 import { HOLIDAY_COLUMNS, LEAVE_WITH_TYPE, todayIso, type LeaveWithType } from '../../lib/leaves'
 import type { CurrentLines, ReviewWithLines } from '../../lib/performance'
-import type { Announcement, Holiday, OffRow } from '../../lib/types'
+import type { Announcement, CelebrationRow, Holiday, OffRow } from '../../lib/types'
+import CakeOutlined from '@mui/icons-material/CakeOutlined'
+import WorkspacePremiumOutlined from '@mui/icons-material/WorkspacePremiumOutlined'
 import { PageHeader, PersonAvatar } from '../../components/common'
 import { HolidayList, LeaveStatusChip } from '../../components/Leaves'
 import { CompanyValues } from '../../components/CompanyValues'
@@ -48,21 +50,32 @@ function Section({
 const dayMonth = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 
-// One person off, as an avatar with their first name and when.
-function OffTile({ row, when }: { row: OffRow; when: string }) {
-  const range = formatDateRange(row.start_date, row.end_date)
+// One person, as an avatar with their first name and a caption; the full
+// story in the tooltip.
+function PersonTile({ name, title, when, highlight }: { name: string; title: string; when: string; highlight?: boolean }) {
   return (
-    <Tooltip title={`${row.full_name} · ${range}${row.half_day ? ' · Half day' : ''}`}>
+    <Tooltip title={title}>
       <Stack spacing={0.5} sx={{ width: 84, alignItems: 'center', textAlign: 'center' }}>
-        <PersonAvatar name={row.full_name} size={44} />
+        <PersonAvatar name={name} size={44} />
         <Typography variant="body2" noWrap sx={{ fontWeight: 500, maxWidth: '100%' }}>
-          {row.full_name.trim().split(/\s+/)[0]}
+          {name.trim().split(/\s+/)[0]}
         </Typography>
-        <Typography variant="caption" sx={{ color: 'text.secondary', lineHeight: 1.2 }}>
+        <Typography
+          variant="caption"
+          sx={{ color: highlight ? 'primary.main' : 'text.secondary', fontWeight: highlight ? 600 : undefined, lineHeight: 1.2 }}
+        >
           {when}
         </Typography>
       </Stack>
     </Tooltip>
+  )
+}
+
+// One person off.
+function OffTile({ row, when }: { row: OffRow; when: string }) {
+  const range = formatDateRange(row.start_date, row.end_date)
+  return (
+    <PersonTile name={row.full_name} title={`${row.full_name} · ${range}${row.half_day ? ' · Half day' : ''}`} when={when} />
   )
 }
 
@@ -121,6 +134,132 @@ function WhoIsOff() {
             {tiles(later, laterWhen, 'No leave coming up.')}
           </Paper>
         )
+      )}
+    </Section>
+  )
+}
+
+// The day of the week, for this week's celebrations: "Mon"; today is "Today".
+const weekday = (iso: string, today: string) =>
+  iso === today ? 'Today' : new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short' })
+
+const yearsLabel = (years: number) => `${years} ${years === 1 ? 'year' : 'years'}`
+
+// This week, Monday to Sunday, as "Dec 7 – Dec 13".
+function weekLabel(today: string) {
+  const d = new Date(`${today}T00:00:00`)
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7))
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)
+  const iso = (x: Date) =>
+    `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
+  return `${dayMonth(iso(monday))} – ${dayMonth(iso(sunday))}`
+}
+
+// One kind of celebration, as a group of avatars.
+function CelebrationPanel({
+  title,
+  icon,
+  rows,
+  when,
+  tooltip,
+  today,
+}: {
+  title: string
+  icon: ReactNode
+  rows: CelebrationRow[]
+  when: (r: CelebrationRow) => string
+  tooltip: (r: CelebrationRow) => string
+  today: string
+}) {
+  return (
+    <Box role="group" aria-label={title} sx={{ flex: 1, minWidth: 0 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
+        {icon}
+        <Typography variant="subtitle2" component="h3">
+          {title}
+        </Typography>
+      </Stack>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
+        {rows.map((r) => (
+          <PersonTile
+            key={r.employee_id}
+            name={r.full_name}
+            title={`${r.full_name} · ${tooltip(r)} · ${dayMonth(r.on_date)}`}
+            when={when(r)}
+            highlight={r.on_date === today}
+          />
+        ))}
+      </Box>
+    </Box>
+  )
+}
+
+// Birthdays and work anniversaries this week, Monday to Sunday (days already
+// past included), in one card: birthdays and anniversaries split by a
+// vertical divider (a horizontal one on a phone), each only when it has
+// someone. Dates of birth are HR's only, so this reads celebrations: names
+// and the date (an anniversary's years too), never the birth date. Hidden
+// when there are none.
+function Celebrations() {
+  const [rows, setRows] = useState<CelebrationRow[] | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    supabase.rpc('celebrations').then(({ data, error }) => {
+      if (error) setFailed(true)
+      else setRows((data ?? []) as CelebrationRow[])
+    })
+  }, [])
+
+  if (!failed && !rows?.length) return null
+  const today = todayIso()
+  const birthdays = (rows ?? []).filter((r) => r.kind === 'birthday')
+  const anniversaries = (rows ?? []).filter((r) => r.kind === 'anniversary')
+
+  return (
+    <Section
+      title="Celebrations this week"
+      action={
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+          {weekLabel(today)}
+        </Typography>
+      }
+    >
+      {failed ? (
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+          Couldn't load birthdays and anniversaries.
+        </Typography>
+      ) : (
+        <Paper variant="outlined" sx={{ p: 2 }}>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={{ xs: 2, md: 3 }}>
+            {birthdays.length > 0 && (
+              <CelebrationPanel
+                title="Birthdays"
+                icon={<CakeOutlined fontSize="small" sx={{ color: 'secondary.main' }} />}
+                rows={birthdays}
+                when={(r) => weekday(r.on_date, today)}
+                tooltip={() => 'Birthday'}
+                today={today}
+              />
+            )}
+            {birthdays.length > 0 && anniversaries.length > 0 && (
+              <>
+                <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', md: 'block' } }} />
+                <Divider sx={{ display: { md: 'none' } }} />
+              </>
+            )}
+            {anniversaries.length > 0 && (
+              <CelebrationPanel
+                title="Work anniversaries"
+                icon={<WorkspacePremiumOutlined fontSize="small" sx={{ color: 'primary.main' }} />}
+                rows={anniversaries}
+                when={(r) => `${weekday(r.on_date, today)} · ${yearsLabel(r.years ?? 0)}`}
+                tooltip={(r) => `${yearsLabel(r.years ?? 0)} work anniversary`}
+                today={today}
+              />
+            )}
+          </Stack>
+        </Paper>
       )}
     </Section>
   )
@@ -262,57 +401,70 @@ export default function Dashboard() {
           <WhoIsOff />
         </Box>
       )}
+      {!loading && !error && <Celebrations />}
       <AnnouncementsDrawer open={allAnnouncements} onClose={() => setAllAnnouncements(false)} />
 
       {!loading && !error && <MyPerformance />}
 
+      {/* Upcoming leave and holidays side by side; stacked on a phone. */}
       {!loading && !error && (
-        <Section
-          title="Upcoming leave"
-          action={
-            <Button component={Link} to="/leaves" size="small">
-              My leaves
-            </Button>
-          }
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: 'minmax(0, 1fr)',
+              md: holidays.length ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)',
+            },
+            columnGap: 3,
+            alignItems: 'start',
+          }}
         >
-          <Paper variant="outlined">
-            {upcoming.slice(0, UPCOMING_SHOWN).map((l, i) => (
-              <Box key={l.id}>
-                {i > 0 && <Divider />}
-                <Stack direction="row" spacing={2} sx={{ px: 2, py: 1.5, alignItems: 'center' }}>
-                  <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {l.leave_type?.name}
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                      {formatDateRange(l.start_date, l.end_date)} · {l.half_day ? 'Half day' : formatDays(l.days)}
-                    </Typography>
-                  </Box>
-                  <LeaveStatusChip status={l.status} />
-                </Stack>
-              </Box>
-            ))}
-            {!upcoming.length && (
-              <Typography variant="body2" sx={{ px: 2, py: 3, color: 'text.secondary', textAlign: 'center' }}>
-                No upcoming leave.
-              </Typography>
-            )}
-            {upcoming.length > UPCOMING_SHOWN && (
-              <>
-                <Divider />
-                <Button component={Link} to="/leaves" size="small" sx={{ m: 1 }}>
-                  {upcoming.length - UPCOMING_SHOWN} more
-                </Button>
-              </>
-            )}
-          </Paper>
-        </Section>
-      )}
-
-      {holidays.length > 0 && (
-        <Section title="Upcoming holidays">
-          <HolidayList holidays={holidays} empty="" />
-        </Section>
+          <Section
+            title="Upcoming leave"
+            action={
+              <Button component={Link} to="/leaves" size="small">
+                My leaves
+              </Button>
+            }
+          >
+            <Paper variant="outlined">
+              {upcoming.slice(0, UPCOMING_SHOWN).map((l, i) => (
+                <Box key={l.id}>
+                  {i > 0 && <Divider />}
+                  <Stack direction="row" spacing={2} sx={{ px: 2, py: 1.5, alignItems: 'center' }}>
+                    <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                        {l.leave_type?.name}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                        {formatDateRange(l.start_date, l.end_date)} · {l.half_day ? 'Half day' : formatDays(l.days)}
+                      </Typography>
+                    </Box>
+                    <LeaveStatusChip status={l.status} />
+                  </Stack>
+                </Box>
+              ))}
+              {!upcoming.length && (
+                <Typography variant="body2" sx={{ px: 2, py: 3, color: 'text.secondary', textAlign: 'center' }}>
+                  No upcoming leave.
+                </Typography>
+              )}
+              {upcoming.length > UPCOMING_SHOWN && (
+                <>
+                  <Divider />
+                  <Button component={Link} to="/leaves" size="small" sx={{ m: 1 }}>
+                    {upcoming.length - UPCOMING_SHOWN} more
+                  </Button>
+                </>
+              )}
+            </Paper>
+          </Section>
+          {holidays.length > 0 && (
+            <Section title="Upcoming holidays">
+              <HolidayList holidays={holidays} empty="" />
+            </Section>
+          )}
+        </Box>
       )}
 
       {/* Last, so it's there to explore rather than in the way. */}

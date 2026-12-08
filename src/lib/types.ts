@@ -185,6 +185,17 @@ export interface OffRow {
   half_day: boolean
 }
 
+// A row of the celebrations RPC: someone's birthday or work anniversary,
+// today or within 30 days. The coming date only, never the date of birth;
+// years for an anniversary only.
+export interface CelebrationRow {
+  employee_id: string
+  full_name: string
+  kind: 'birthday' | 'anniversary'
+  on_date: string
+  years: number | null
+}
+
 export type JobOpeningStatus = 'draft' | 'open' | 'on_hold' | 'closed'
 
 export interface JobOpening {

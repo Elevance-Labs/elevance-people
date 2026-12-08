@@ -64,6 +64,9 @@ check('…soonest first, without past or rejected leave',
   upcoming.indexOf('Jun 15') < upcoming.indexOf('Jul 1') && upcoming.indexOf('Jul 1') < upcoming.indexOf('Aug 3') &&
   !upcoming.includes('Mar 2') && !upcoming.includes('Feb 10'), upcoming)
 check('…and links to My leaves', button('My leaves', balance!)?.getAttribute('href')?.endsWith('/leaves'))
+check('upcoming leave and holidays sit side by side',
+  !!section('Upcoming holidays') && section('Upcoming holidays')?.parentElement === balance?.parentElement &&
+  balance?.parentElement?.children.length === 2)
 
 reset()
 signInAs(PEOPLE.member)
@@ -115,6 +118,61 @@ failNext('rpc.who_is_off', { message: 'network down' })
 await mountApp('/dashboard')
 check('a failed who\'s off load says so, and the rest of the dashboard still shows',
   !!section("Who's off")?.textContent?.includes("Couldn't load who's off.") && !!section('Announcements'))
+
+// ---------------- celebrations ----------------
+check('with no birthday or anniversary this week, there is no celebrations section', !section('Celebrations this week'))
+
+// Today is Wed 10 Jun; the week runs Mon 8 to Sun 14 Jun. Sara turns a year
+// older today; Amna's third work anniversary was Monday and her birthday is
+// next Monday (15 Jun); Bilal's first anniversary is tomorrow and his
+// birthday Sunday; Sara joined this year (no anniversary) and Omar (left) has
+// both today.
+reset()
+signInAs(PEOPLE.member)
+const person = (id: string) => table('employees').find((e) => e.id === id)!
+Object.assign(person('e-sara'), { dob: '1998-06-10', date_of_joining: '2026-02-01' })
+Object.assign(person('e-amna'), { dob: '1991-06-15', date_of_joining: '2023-06-08' })
+Object.assign(person('e-bilal'), { dob: '1990-06-14', date_of_joining: '2025-06-11' })
+Object.assign(person('e-omar'), { dob: '1995-06-10', date_of_joining: '2020-06-10' })
+await mountApp('/dashboard')
+check('celebrations are read through celebrations, with nothing passed',
+  captured.rpcs.some((r) => r.name === 'celebrations' && r.args === undefined), JSON.stringify(captured.rpcs))
+const party = section('Celebrations this week')
+const partyPanel = (title: string) => party?.querySelector(`[role="group"][aria-label="${title}"]`)?.textContent ?? ''
+check('the heading names this week, Monday to Sunday',
+  !!party?.querySelector('h2')?.parentElement?.textContent?.includes('Jun 8 – Jun 14'), party?.querySelector('h2')?.parentElement?.textContent)
+check('birthdays have their own panel, by day, today marked',
+  partyPanel('Birthdays').includes('SISaraToday') && partyPanel('Birthdays').includes('BABilalSun') &&
+  partyPanel('Birthdays').indexOf('Sara') < partyPanel('Birthdays').indexOf('Bilal') && !partyPanel('Birthdays').includes('Amna'),
+  partyPanel('Birthdays'))
+check('work anniversaries have theirs, with the years, days already past included',
+  partyPanel('Work anniversaries').includes('AKAmnaMon · 3 years') && partyPanel('Work anniversaries').includes('BABilalThu · 1 year') &&
+  partyPanel('Work anniversaries').indexOf('Amna') < partyPanel('Work anniversaries').indexOf('Bilal'),
+  partyPanel('Work anniversaries'))
+check('…the two in one card, split by a divider',
+  party?.querySelectorAll('.MuiPaper-root').length === 1 &&
+  party?.querySelector('[aria-label="Birthdays"]')?.parentElement === party?.querySelector('[aria-label="Work anniversaries"]')?.parentElement &&
+  !!party?.querySelector('.MuiDivider-vertical'))
+check('…never next week, someone who has left, or a birth year',
+  (party?.textContent?.match(/Amna/g) ?? []).length === 1 &&
+  !party?.textContent?.includes('Omar') && !/19\d\d/.test(party?.textContent ?? ''), party?.textContent)
+
+// Only anniversaries this week: no birthdays panel.
+reset()
+signInAs(PEOPLE.member)
+Object.assign(table('employees').find((e) => e.id === 'e-amna')!, { date_of_joining: '2023-06-08' })
+await mountApp('/dashboard')
+check('a panel shows only when it has someone, with no divider',
+  [...(section('Celebrations this week')?.querySelectorAll('h3') ?? [])].map((h) => h.textContent).join() === 'Work anniversaries' &&
+  !section('Celebrations this week')?.querySelector('.MuiDivider-root'),
+  section('Celebrations this week')?.textContent)
+
+reset()
+signInAs(PEOPLE.member)
+failNext('rpc.celebrations', { message: 'network down' })
+await mountApp('/dashboard')
+check('a failed celebrations load says so, and the rest of the dashboard still shows',
+  !!section('Celebrations this week')?.textContent?.includes("Couldn't load birthdays and anniversaries.") && !!section('Announcements'))
 
 // ---------------- my performance ----------------
 // Sara's March (4 and 3, both met) and April (3 and 2, standup not met).
