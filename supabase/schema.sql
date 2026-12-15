@@ -3828,7 +3828,8 @@ begin
 end;
 $$;
 
--- Submit one's own review while the cycle is open, every question rated.
+-- Submit one's own review while the cycle is open, every question rated and
+-- commented on.
 -- Final.
 create function public.peer_review_submit(p_assignment_id uuid)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -3847,8 +3848,10 @@ begin
   if v_assignment.submitted_at is not null then
     raise exception 'This review is already submitted.';
   end if;
-  if exists (select 1 from public.peer_review_answers where assignment_id = p_assignment_id and rating is null) then
-    raise exception 'Rate every question.' using errcode = '23514';
+  if exists (select 1 from public.peer_review_answers
+              where assignment_id = p_assignment_id
+                and (rating is null or coalesce(trim(comment), '') = '')) then
+    raise exception 'Rate and comment on every question.' using errcode = '23514';
   end if;
   update public.peer_review_assignments
      set submitted_at = now(), open_feedback = nullif(trim(open_feedback), '')

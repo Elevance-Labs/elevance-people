@@ -148,11 +148,16 @@ check('…saying who reads it, and how',
   text().includes('Amna reads your answers without your name once the cycle closes') && text().includes('HR sees them with your name'))
 
 await click(button('Submit'))
-check('every question must be rated first', text().includes('Rate every question before submitting.') && !dialog() &&
-  !captured.rpcs.some((r) => r.name === 'peer_review_submit'))
+check('every question must be rated and commented on first', text().includes('Rate and comment on every question before submitting.') &&
+  !dialog() && !captured.rpcs.some((r) => r.name === 'peer_review_submit'))
 for (const [i, prompt] of PROMPTS.entries()) await click(button(String(4 - (i % 2)), section(prompt)!))
 await type('Comment', 'Unblocks everyone', section('Collaborates well.')!)
 await type('Anything else', 'A great mentor.')
+await click(button('Submit'))
+check('…ratings alone are not enough: a comment is required on each',
+  text().includes('Rate and comment on every question before submitting.') && !dialog() &&
+    !captured.rpcs.some((r) => r.name === 'peer_review_submit') &&
+    !!section('Communicates clearly.')!.querySelector('.Mui-error') && !section('Collaborates well.')!.querySelector('.Mui-error'))
 await click(button('Save draft'))
 check('saving writes each rating and comment',
   captured.updates.filter((u) => u.table === 'peer_review_answers').map((u) => JSON.stringify(u.values)).join() ===
@@ -161,6 +166,11 @@ check('saving writes each rating and comment',
   JSON.stringify(captured.updates.filter((u) => u.table === 'peer_review_answers')))
 check('…and the open feedback', JSON.stringify(captured.updates.find((u) => u.table === 'peer_review_assignments')?.values) ===
   JSON.stringify({ open_feedback: 'A great mentor.' }) && text().includes('Draft saved.'))
+await type('Comment', '   ', section('Communicates clearly.')!)
+await click(button('Submit'))
+check('…and a blank one doesn\u2019t count', text().includes('Rate and comment on every question before submitting.') && !dialog())
+await type('Comment', 'Clear standups', section('Communicates clearly.')!)
+await type('Comment', 'On time, every time', section('Delivers reliable work.')!)
 await click(button('Submit'))
 check('submitting asks first, saying it is final', dialog()!.textContent!.includes("Once submitted it can't be changed"))
 await click(button('Submit', dialog()!))

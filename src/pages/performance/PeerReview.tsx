@@ -34,6 +34,8 @@ const RATING_HINT = '1 strongly disagree · 2 disagree · 3 neutral · 4 agree �
 const answerFields = (a: PeerReviewAnswer) => ({ rating: a.rating, comment: a.comment?.trim() ? a.comment : null })
 const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b)
 const blankToNull = (s: string | null) => (s?.trim() ? s : null)
+// Each question needs a rating and a comment to submit (as peer_review_submit).
+const unanswered_ = (a: PeerReviewAnswer) => a.rating == null || !a.comment?.trim()
 
 // One peer review form: the reviewer fills it in while the cycle is open and
 // submits it (final); HR reads it. RLS decides who gets it at all.
@@ -142,9 +144,9 @@ export default function PeerReview() {
   function askToSubmit() {
     setError(null)
     setNotice(null)
-    const unrated = draft!.answers.some((a) => a.rating == null)
-    setMissing(unrated)
-    if (!unrated) setConfirming(true)
+    const unanswered = draft!.answers.some(unanswered_)
+    setMissing(unanswered)
+    if (!unanswered) setConfirming(true)
   }
 
   async function submit() {
@@ -218,6 +220,8 @@ export default function PeerReview() {
                 {editable ? (
                   <TextField
                     label="Comment"
+                    required
+                    error={missing && !a.comment?.trim()}
                     fullWidth
                     multiline
                     value={a.comment ?? ''}
@@ -262,7 +266,7 @@ export default function PeerReview() {
           )}
         </Paper>
 
-        {missing && <Alert severity="warning">Rate every question before submitting.</Alert>}
+        {missing && <Alert severity="warning">Rate and comment on every question before submitting.</Alert>}
         {error && (
           <Alert severity="error" onClose={() => setError(null)}>
             {error}
