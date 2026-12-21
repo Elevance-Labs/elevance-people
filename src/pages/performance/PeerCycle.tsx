@@ -23,6 +23,7 @@ import {
   ASSIGNMENT_WITH_ANSWERS,
   MAX_QUESTIONS,
   MIN_QUESTIONS,
+  MIN_RESPONSES,
   PEER_CYCLE_STATUS_COLORS,
   PEER_CYCLE_STATUS_LABELS,
   PEER_STATE_COLORS,
@@ -32,7 +33,7 @@ import {
   peerState,
   type AssignmentWithAnswers,
 } from '../../lib/peerReviews'
-import type { DirectoryEntry, PeerReviewCycle, PeerReviewQuestion } from '../../lib/types'
+import type { DirectoryEntry, MyPeerReviewer, PeerReviewCycle, PeerReviewQuestion } from '../../lib/types'
 import { ConfirmDialog, PageHeader, PersonAvatar } from '../../components/common'
 import { PeerResponses } from '../../components/PeerReviews'
 
@@ -77,7 +78,8 @@ type Confirm = 'open' | 'close' | 'delete'
 
 // One quarter's peer reviews, for HR: due date, questions (while a draft),
 // who reviews whom, opening and closing, and every response with its
-// reviewer's name. HR never appears here as a subject.
+// reviewer's name. HR can add themselves too, but of their own reviews sees
+// only the reviewers they picked and how many have submitted.
 export default function PeerCycle() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -86,6 +88,7 @@ export default function PeerCycle() {
   const [cycle, setCycle] = useState<PeerReviewCycle | null>(null)
   const [questions, setQuestions] = useState<PeerReviewQuestion[]>([])
   const [assignments, setAssignments] = useState<AssignmentWithAnswers[]>([])
+  const [myReviewers, setMyReviewers] = useState<MyPeerReviewer[]>([])
   const [people, setPeople] = useState<Person[]>([])
   // People picked to be reviewed who don't have a reviewer yet (not saved until they do).
   const [pending, setPending] = useState<string[]>([])
@@ -99,19 +102,21 @@ export default function PeerCycle() {
   const [open, setOpen] = useState<Set<string>>(new Set())
 
   const load = useCallback(async () => {
-    const [cycleRes, questionsRes, assignmentsRes, peopleRes] = await Promise.all([
+    const [cycleRes, questionsRes, assignmentsRes, mineRes, peopleRes] = await Promise.all([
       supabase.from('peer_review_cycles').select('*').eq('id', id!).maybeSingle(),
       supabase.from('peer_review_questions').select('*').eq('cycle_id', id!).order('sort_order'),
       supabase.from('peer_review_assignments').select(ASSIGNMENT_WITH_ANSWERS).eq('cycle_id', id!),
+      supabase.rpc('my_peer_reviewers', { p_cycle_id: id! }),
       supabase.from('employee_directory').select('id, full_name, designation, status').order('full_name'),
     ])
-    const failure = cycleRes.error ?? questionsRes.error ?? assignmentsRes.error ?? peopleRes.error
+    const failure = cycleRes.error ?? questionsRes.error ?? assignmentsRes.error ?? mineRes.error ?? peopleRes.error
     if (failure || !cycleRes.data) setError(failure ? failure.message : 'Peer review cycle not found.')
     else {
       setCycle(cycleRes.data as PeerReviewCycle)
       setDue((cycleRes.data as PeerReviewCycle).due_date)
       setQuestions(questionsRes.data as PeerReviewQuestion[])
       setAssignments(assignmentsRes.data as unknown as AssignmentWithAnswers[])
+      setMyReviewers((mineRes.data ?? []) as MyPeerReviewer[])
       setPeople(peopleRes.data as Person[])
       setError(null)
     }
@@ -133,10 +138,11 @@ export default function PeerCycle() {
   const draft = cycle.status === 'draft'
   const closed = cycle.status === 'closed'
   const eligible = people.filter((p) => LOGIN_STATUSES.includes(p.status))
-  const subjects = [...new Set([...assignments.map((a) => a.subject_id), ...pending])].sort((a, b) =>
-    nameOf(a).localeCompare(nameOf(b)),
-  )
-  const submitted = assignments.filter((a) => a.submitted_at).length
+  const subjects = [
+    ...new Set([...assignments.map((a) => a.subject_id), ...(myReviewers.length ? [me] : []), ...pending]),
+  ].sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+  const mySubmitted = myReviewers[0]?.submitted ?? 0
+  const submitted = assignments.filter((a) => a.submitted_at).length + mySubmitted
 
   // Every write here reloads the page from the database afterwards.
   async function run(write: PromiseLike<{ error: { code?: string; message: string } | null }>) {
@@ -191,7 +197,7 @@ export default function PeerCycle() {
     <>
       <PageHeader
         title={`Peer reviews ${cycleLabel(cycle)}`}
-        subtitle={`Due ${formatDate(cycle.due_date)} · ${submitted} of ${assignments.length} submitted`}
+        subtitle={`Due ${formatDate(cycle.due_date)} · ${submitted} of ${assignments.length + myReviewers.length} submitted`}
         back="/performance?tab=cycles"
         actions={
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -324,13 +330,61 @@ export default function PeerCycle() {
             {!closed && (
               <PersonPicker
                 label="Add a person to review"
-                options={eligible.filter((p) => p.id !== me && !subjects.includes(p.id))}
+                options={eligible.filter((p) => !subjects.includes(p.id))}
                 onPick={(p) => setPending((list) => [...list, p.id])}
               />
             )}
           </Stack>
           <Stack spacing={2}>
             {subjects.map((subjectId) => {
+              if (subjectId === me)
+                return (
+                  <Paper key={me} variant="outlined" component="section" aria-label={nameOf(me)} sx={{ p: 2 }}>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+                      <PersonAvatar name={nameOf(me)} size={32} />
+                      <Typography sx={{ fontWeight: 500, flexGrow: 1 }}>{nameOf(me)} (you)</Typography>
+                      <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                        {myReviewers.length
+                          ? `${mySubmitted} of ${myReviewers.length} submitted`
+                          : 'Add at least one reviewer'}
+                      </Typography>
+                    </Stack>
+                    <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>
+                      You read what they write under Performance → Me once the cycle closes, without names, if at
+                      least {MIN_RESPONSES} submit. Until then you only see how many have.
+                      {draft && ' You can remove a reviewer until the cycle opens.'}
+                    </Typography>
+                    <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: 'wrap', rowGap: 1, alignItems: 'center' }}>
+                      {[...myReviewers]
+                        .sort((a, b) => nameOf(a.reviewer_id).localeCompare(nameOf(b.reviewer_id)))
+                        .map((r) => (
+                          <Chip
+                            key={r.reviewer_id}
+                            label={nameOf(r.reviewer_id)}
+                            variant="outlined"
+                            onDelete={
+                              draft
+                                ? () =>
+                                    run(
+                                      supabase.rpc('my_peer_reviewer_remove', {
+                                        p_cycle_id: cycle.id,
+                                        p_reviewer_id: r.reviewer_id,
+                                      }),
+                                    )
+                                : undefined
+                            }
+                          />
+                        ))}
+                      {!closed && (
+                        <PersonPicker
+                          label="Add reviewer"
+                          options={eligible.filter((p) => p.id !== me && !myReviewers.some((r) => r.reviewer_id === p.id))}
+                          onPick={(p) => addReviewer(me, p)}
+                        />
+                      )}
+                    </Stack>
+                  </Paper>
+                )
               const theirs = assignments
                 .filter((a) => a.subject_id === subjectId)
                 .sort((a, b) => nameOf(a.reviewer_id).localeCompare(nameOf(b.reviewer_id)))

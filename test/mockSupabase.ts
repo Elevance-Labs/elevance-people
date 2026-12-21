@@ -874,7 +874,7 @@ function insertDefaults(table: Table, row: Row): Row {
   if (table === 'peer_review_assignments') {
     const id = `new-${nextId++}`
     if (find('peer_review_cycles', row.cycle_id)?.status === 'open') blankAnswers(id, String(row.cycle_id))
-    return { id, open_feedback: null, submitted_at: null, ...row }
+    return { id, open_feedback: null, submitted_at: null, ...row, added_by: authState.bound?.id }
   }
   // salary_revisions_guard: a draft, created by whoever is signed in.
   if (table === 'salary_revisions')
@@ -1121,6 +1121,8 @@ class Query implements PromiseLike<Result> {
     switch (this.op) {
       case 'select':
         rows = rowsOf(this.name).filter(this.matches).map((r) => withEmbeds(this.name, r))
+        // As RLS: nobody, HR included, reads a peer review about themselves.
+        if (this.name === 'peer_review_assignments') rows = rows.filter((r) => r.subject_id !== authState.bound?.id)
         break
       case 'insert':
         rows = input.map((r) => ({ id: `new-${nextId++}`, created_at: new Date().toISOString(), ...insertDefaults(this.name, r) }))
@@ -1902,6 +1904,20 @@ const RPCS: Record<string, (args: Row) => unknown> = {
   peer_review_submit: ({ p_assignment_id: id }) => {
     const a = find('peer_review_assignments', id)
     if (a) Object.assign(a, { submitted_at: new Date().toISOString() })
+    return null
+  },
+
+  // The reviewers HR picked for themselves, and how many have submitted.
+  my_peer_reviewers: ({ p_cycle_id: id }) => {
+    const me = authState.bound?.id
+    const mine = rowsIn('peer_review_assignments').filter((a) => a.cycle_id === id && a.subject_id === me && a.added_by === me)
+    return mine.map((a) => ({ reviewer_id: a.reviewer_id, submitted: mine.filter((x) => x.submitted_at).length }))
+  },
+
+  my_peer_reviewer_remove: ({ p_cycle_id: id, p_reviewer_id: reviewer }) => {
+    const rows = rowsIn('peer_review_assignments')
+    const at = rows.findIndex((a) => a.cycle_id === id && a.subject_id === authState.bound?.id && a.reviewer_id === reviewer)
+    if (at >= 0) rows.splice(at, 1)
     return null
   },
 

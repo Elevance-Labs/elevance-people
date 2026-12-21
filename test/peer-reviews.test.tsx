@@ -87,9 +87,9 @@ check('a question can be added while a draft, trimmed',
     questions().length === 4, insertsOf('peer_review_questions').join())
 
 const people = await openPicker('Add a person to review')
-check('anyone who may log in can be reviewed, but not HR themselves',
+check('anyone who may log in can be reviewed, HR themselves included',
   people.some((p) => p.includes('Amna Khan')) && people.some((p) => p.includes('Sara Iqbal')) &&
-    !people.some((p) => p.includes('Bilal Ahmed')) && !people.some((p) => p.includes('Omar Farooq')), people.join())
+    people.some((p) => p.includes('Bilal Ahmed')) && !people.some((p) => p.includes('Omar Farooq')), people.join())
 await click(options().find((o) => o.textContent?.includes('Amna Khan')))
 const amna = () => section('Amna Khan')
 check('a picked person waits for a reviewer, unsaved', !!amna() && amna()!.textContent!.includes('Add at least one reviewer') &&
@@ -103,6 +103,31 @@ check('adding a reviewer saves who reviews whom',
   insertsOf('peer_review_assignments').join())
 check('…and shows them as to do', await waitFor(() => amna()!.textContent!.includes('Sara Iqbal · To do')), amna()?.textContent)
 
+// HR (Bilal) adds himself and picks who reviews him.
+await openPicker('Add a person to review')
+await click(options().find((o) => o.textContent?.includes('Bilal Ahmed')))
+const own = () => section('Bilal Ahmed')
+check('HR can add themselves', !!own() && own()!.textContent!.includes('(you)') && own()!.textContent!.includes('Add at least one reviewer'))
+const ownReviewers = await openPicker('Add reviewer', own()!)
+check('…but not review themselves', !ownReviewers.some((p) => p.includes('Bilal Ahmed')) && ownReviewers.some((p) => p.includes('Amna Khan')),
+  ownReviewers.join())
+await click(options().find((o) => o.textContent?.includes('Amna Khan')))
+check('…picking their reviewers like anyone else’s',
+  insertsOf('peer_review_assignments').at(-1) === JSON.stringify([{ cycle_id: cycleId, subject_id: 'e-bilal', reviewer_id: 'e-amna' }]),
+  insertsOf('peer_review_assignments').at(-1))
+check('…who are then listed without saying where each stands',
+  await waitFor(() => own()!.textContent!.includes('0 of 1 submitted')) && own()!.textContent!.includes('Amna Khan') &&
+    !own()!.textContent!.includes('To do'), own()?.textContent)
+await click(own()!.querySelector<HTMLElement>('.MuiChip-deleteIcon')!)
+check('…and can be taken back in a draft, through my_peer_reviewer_remove',
+  rpcArgs('my_peer_reviewer_remove').join() === JSON.stringify({ p_cycle_id: cycleId, p_reviewer_id: 'e-amna' }) &&
+    await waitFor(() => !own()), own()?.textContent)
+await openPicker('Add a person to review')
+await click(options().find((o) => o.textContent?.includes('Bilal Ahmed')))
+await openPicker('Add reviewer', own()!)
+await click(options().find((o) => o.textContent?.includes('Amna Khan')))
+await waitFor(() => own()!.textContent!.includes('0 of 1 submitted'))
+
 await click(button('Open cycle'))
 check('opening asks first, saying the questions then lock', dialog()!.textContent!.includes("The questions can't change after this"))
 failNext('rpc.peer_cycle_open', { code: '23514', message: 'A cycle needs 3 to 5 questions; this one has 6.' })
@@ -114,6 +139,16 @@ check('opening goes through peer_cycle_open', rpcArgs('peer_cycle_open').at(-1) 
 check('…after which the questions can’t be changed, but reviewers can still be added',
   await waitFor(() => text().includes('Open') && !button('Delete Shares knowledge with the team.')) &&
     !field('New question') && !!field('Add reviewer', amna()!) && !!button('Close cycle'))
+check('…and HR can add reviewers of themselves, but no longer remove them',
+  !!field('Add reviewer', own()!) && !own()!.querySelector('.MuiChip-deleteIcon'))
+Object.assign(table('peer_review_assignments').find((a) => a.subject_id === 'e-bilal')!, {
+  submitted_at: '2026-06-05T09:00:00Z', open_feedback: 'Between us only.',
+})
+await mountApp(`/performance/cycles/${cycleId}`)
+check('once one is in, HR sees only how many, never the response or who',
+  await waitFor(() => !!own() && own()!.textContent!.includes('1 of 1 submitted')) && !button('Show responses (1)') &&
+    !own()!.textContent!.includes('· Submitted') && !text().includes('Between us only.') && text().includes('1 of 2 submitted'),
+  own()?.textContent)
 
 // ============================== the reviewer ==============================
 reset()

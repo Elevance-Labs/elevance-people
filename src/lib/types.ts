@@ -805,6 +805,15 @@ export interface PeerReviewAssignment {
   open_feedback: string | null
   created_at: string
   submitted_at: string | null
+  // Stamped by the database; null for those made before it was kept.
+  added_by: string | null
+}
+
+// A row of my_peer_reviewers: someone HR picked to review them, and how many
+// of those picked have submitted (the same on every row; never which).
+export interface MyPeerReviewer {
+  reviewer_id: string
+  submitted: number
 }
 
 // Made by the database when the cycle opens; the reviewer writes rating and comment.

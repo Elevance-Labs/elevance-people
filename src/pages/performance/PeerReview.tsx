@@ -176,7 +176,7 @@ export default function PeerReview() {
         {mine && (
           <Alert severity="info" variant="outlined">
             {firstName} reads your answers without your name once the cycle closes, together with the others'. HR
-            sees them with your name.
+            sees them with your name, except those about themselves.
             {draft.submitted_at && ` You submitted this on ${formatDay(draft.submitted_at)}; it can't be changed.`}
             {!draft.submitted_at && cycle.status === 'closed' && ' The cycle closed before this was submitted.'}
           </Alert>

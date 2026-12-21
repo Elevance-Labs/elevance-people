@@ -91,7 +91,7 @@ behaviour).
   A peer review cycle is created and moves only through `peer_cycle_create`
   / `_open` / `_close`, a peer review is submitted only through
   `peer_review_submit` (final), and a subject reads responses about them
-  only through `my_peer_feedback` (anonymised). Feedback on one's manager is
+  only through `my_peer_feedback` (anonymised), HR included. Feedback on one's manager is
   made only by `manager_feedback_start` and submitted only by
   `manager_feedback_submit` (final), for the month of the current 1:1;
   nothing sets a month up. An employee learns the state of their manager's
@@ -660,12 +660,14 @@ Full detail in `supabase/schema.sql`.
   `closed`) → `peer_review_questions` (3–5 to open; changed only while
   draft, by trigger) and `peer_review_assignments` (subject, reviewer, open
   feedback; HR adds and removes until closed, not submitted ones; never
-  self, never HR as subject) → `peer_review_answers` (made by the database
+  self; `added_by` stamped) → `peer_review_answers` (made by the database
   on open, or on adding to an open cycle; the reviewer writes rating and
   comment while open and unsubmitted). HR reads all but responses about
   themselves; a reviewer their own forms once opened. `my_peer_feedback` —
   the subject's responses from closed cycles with two or more, no reviewer,
-  shuffled. `is_peer_reviewer_in` / `peer_cycle_status_of` let the policies
+  shuffled. HR may make themselves a subject: they read only the reviewers
+  they picked and how many submitted (`my_peer_reviewers`), and take one back
+  only in a draft (`my_peer_reviewer_remove`). `is_peer_reviewer_in` / `peer_cycle_status_of` let the policies
   refer to each other without recursion.
 - `manager_feedback_questions` (HR only; 3–5 kept by trigger; seeded) →
   `manager_feedback` (one per employee and reviewed month, `period`, with the

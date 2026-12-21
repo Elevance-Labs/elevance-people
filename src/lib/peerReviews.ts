@@ -90,6 +90,6 @@ export function peerError(error: { code?: string; message: string }) {
   if (error.message.includes('peer_review_questions_prompt_check')) return 'Write the question, up to 500 characters.'
   if (error.message.includes('peer_review_answers_rating_check')) return 'Ratings are from 1 to 5.'
   if (error.code === '42501' && error.message.includes('row-level security'))
-    return "You can't change this. HR can't make themselves a subject of peer reviews."
+    return "You can't change this."
   return error.message
 }

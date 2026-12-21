@@ -92,7 +92,8 @@ export function PeerReviewList() {
     <Stack spacing={2}>
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         HR asked you to review these colleagues{toDo ? `; ${toDo} still to write` : ''}. They read your answers
-        without your name once the quarter's reviews close; HR sees them with your name.
+        without your name once the quarter's reviews close; HR sees them with your name, except those about
+        themselves.
       </Typography>
       <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
         <TableContainer>

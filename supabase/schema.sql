@@ -1137,7 +1137,9 @@ create table public.peer_review_assignments (
   created_at    timestamptz not null default now(),
   -- Set only by peer_review_submit; final.
   submitted_at  timestamptz,
-  -- Named: peer_review_assignments references employees twice.
+  -- Who set it up; stamped by peer_review_assignments_guard.
+  added_by      uuid references public.employees (id) on delete set null,
+  -- Named: peer_review_assignments references employees more than once.
   constraint peer_review_assignments_subject_id_fkey foreign key (subject_id)
     references public.employees (id) on delete cascade,
   constraint peer_review_assignments_reviewer_id_fkey foreign key (reviewer_id)
@@ -3695,7 +3697,7 @@ create trigger peer_review_questions_guard
   for each row execute function public.peer_review_questions_guard();
 
 -- Assignments: added and removed until the cycle closes, only between people
--- who may log in; a submitted one stays. Open feedback changes only while the
+-- who may log in; a submitted one stays. Stamps who added it. Open feedback changes only while the
 -- cycle is open and it isn't submitted.
 create function public.peer_review_assignments_guard()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -3723,6 +3725,7 @@ begin
       raise exception 'Only employees on probation, active or on their notice period take part in peer reviews.'
         using errcode = '23514';
     end if;
+    new.added_by := public.current_employee_id();
     return new;
   end if;
   if (new.cycle_id, new.subject_id, new.reviewer_id) is distinct from (old.cycle_id, old.subject_id, old.reviewer_id) then
@@ -3936,6 +3939,35 @@ language sql stable security definer set search_path = '' as $$
      and (select count(*) from public.peer_review_assignments s
            where s.cycle_id = c.id and s.subject_id = a.subject_id and s.submitted_at is not null) >= 2
    order by c.year desc, c.quarter desc, 4;
+$$;
+
+-- The reviewers the caller (HR) added for themselves in a cycle, as RLS hides
+-- those rows from them: who, and how many of them have submitted, never which.
+-- Reviewers someone else added for them stay unknown to them.
+create function public.my_peer_reviewers(p_cycle_id uuid)
+returns table (reviewer_id uuid, submitted integer)
+language sql stable security definer set search_path = '' as $$
+  select a.reviewer_id, (count(a.submitted_at) over ())::integer
+    from public.peer_review_assignments a
+   where public.is_hr() and a.cycle_id = p_cycle_id
+     and a.subject_id = public.current_employee_id() and a.added_by = a.subject_id;
+$$;
+
+-- HR takes back a reviewer they added for themselves. Only in a draft: later,
+-- a refusal would tell them who has submitted.
+create function public.my_peer_reviewer_remove(p_cycle_id uuid, p_reviewer_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_hr() then
+    raise exception 'Only HR can change who reviews whom.' using errcode = '42501';
+  end if;
+  if public.peer_cycle_status_of(p_cycle_id) is distinct from 'draft' then
+    raise exception 'Your own reviewers can only be removed before the cycle opens.';
+  end if;
+  delete from public.peer_review_assignments
+   where cycle_id = p_cycle_id and reviewer_id = p_reviewer_id
+     and subject_id = public.current_employee_id() and added_by = subject_id;
+end;
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -4856,6 +4888,7 @@ revoke execute on function
   public.peer_cycle_create(integer, integer, date), public.peer_cycle_open(uuid), public.peer_cycle_close(uuid),
   public.peer_review_submit(uuid), public.my_peer_feedback(), public.is_peer_reviewer_in(uuid),
   public.peer_cycle_status_of(uuid),
+  public.my_peer_reviewers(uuid), public.my_peer_reviewer_remove(uuid, uuid),
   public.manager_feedback_closes(date), public.manager_feedback_questions_guard(), public.manager_feedback_guard(),
   public.manager_feedback_start(), public.manager_feedback_submit(uuid), public.manager_feedback_due(date), public.my_one_on_one(),
   public.can_claim_reimbursements(), public.reimbursements_guard(),
@@ -4904,6 +4937,7 @@ grant execute on function
   public.peer_cycle_create(integer, integer, date), public.peer_cycle_open(uuid), public.peer_cycle_close(uuid),
   public.peer_review_submit(uuid), public.my_peer_feedback(), public.is_peer_reviewer_in(uuid),
   public.peer_cycle_status_of(uuid),
+  public.my_peer_reviewers(uuid), public.my_peer_reviewer_remove(uuid, uuid),
   public.manager_feedback_closes(date), public.manager_feedback_start(), public.manager_feedback_submit(uuid),
   public.manager_feedback_due(date), public.my_one_on_one(),
   public.can_claim_reimbursements(),
@@ -5393,12 +5427,13 @@ create policy peer_review_questions_delete on public.peer_review_questions for d
   using ((select public.is_hr()));
 
 -- Assignments: HR all but those about themselves; a reviewer their own, once
--- the cycle is open. HR never makes themselves a subject.
+-- the cycle is open. HR may add themselves as a subject, but reads that only
+-- through my_peer_reviewers and my_peer_feedback.
 create policy peer_review_assignments_select on public.peer_review_assignments for select to authenticated
   using (((select public.is_hr()) and subject_id is distinct from (select public.current_employee_id()))
          or (reviewer_id = (select public.current_employee_id()) and public.peer_cycle_status_of(cycle_id) <> 'draft'));
 create policy peer_review_assignments_insert on public.peer_review_assignments for insert to authenticated
-  with check ((select public.is_hr()) and subject_id is distinct from (select public.current_employee_id()));
+  with check ((select public.is_hr()));
 create policy peer_review_assignments_update on public.peer_review_assignments for update to authenticated
   using (reviewer_id = (select public.current_employee_id()))
   with check (reviewer_id = (select public.current_employee_id()));
