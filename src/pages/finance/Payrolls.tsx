@@ -31,6 +31,7 @@ import {
   periodLabel,
   type PayrollListRow,
 } from '../../lib/payroll'
+import { Money } from '../../components/Money'
 
 // Finance → Payroll (HR, finance admins, company admins): one payroll per
 // month and year, newest first. A new one starts with everyone who can be
@@ -140,7 +141,7 @@ export default function Payrolls() {
                   </TableCell>
                   <TableCell align="right">{r.items.length}</TableCell>
                   <TableCell align="right">
-                    {formatAmount(r.items.reduce((sum, i) => sum + Number(i.net_salary), 0))}
+                    <Money>{formatAmount(r.items.reduce((sum, i) => sum + Number(i.net_salary), 0))}</Money>
                   </TableCell>
                 </TableRow>
               ))}

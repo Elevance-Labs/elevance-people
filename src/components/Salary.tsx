@@ -2,6 +2,7 @@ import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, Ta
 import { formatAmount } from '../lib/payroll'
 import { changeOf, monthOf, phaseOf, totalOf } from '../lib/salary'
 import type { MySalary } from '../lib/types'
+import { Money } from './Money'
 
 const PHASE = {
   active: { label: 'Current', color: 'success' },
@@ -17,13 +18,13 @@ export function CurrentSalary({ salary }: { salary: MySalary }) {
         Current salary, since {monthOf(salary.effective_from)}
       </Typography>
       <Typography variant="h4" sx={{ my: 0.5 }}>
-        PKR {formatAmount(totalOf(salary))}
+        <Money>PKR {formatAmount(totalOf(salary))}</Money>
         <Typography component="span" variant="body2" sx={{ color: 'text.secondary', ml: 1 }}>
           a month
         </Typography>
       </Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-        {formatAmount(Number(salary.basic_salary))} basic + {formatAmount(Number(salary.contractual_amount))} contractual
+        <Money>{formatAmount(Number(salary.basic_salary))}</Money> basic + <Money>{formatAmount(Number(salary.contractual_amount))}</Money> contractual
       </Typography>
     </Paper>
   )
@@ -54,12 +55,12 @@ export function SalaryHistory({ rows, compact }: { rows: MySalary[]; compact?: b
             return (
               <TableRow key={r.id} sx={{ '&:last-child td': { borderBottom: 0 } }}>
                 <TableCell>{monthOf(r.effective_from)}</TableCell>
-                {!compact && <TableCell align="right">{formatAmount(Number(r.basic_salary))}</TableCell>}
-                {!compact && <TableCell align="right">{formatAmount(Number(r.contractual_amount))}</TableCell>}
+                {!compact && <TableCell align="right"><Money>{formatAmount(Number(r.basic_salary))}</Money></TableCell>}
+                {!compact && <TableCell align="right"><Money>{formatAmount(Number(r.contractual_amount))}</Money></TableCell>}
                 <TableCell align="right" sx={{ fontWeight: 500 }}>
-                  {formatAmount(totalOf(r))}
+                  <Money>{formatAmount(totalOf(r))}</Money>
                 </TableCell>
-                <TableCell align="right">{changeOf(rows[i + 1] ?? null, r) ?? '—'}</TableCell>
+                <TableCell align="right"><Money>{changeOf(rows[i + 1] ?? null, r) ?? '—'}</Money></TableCell>
                 <TableCell align="right">
                   <Chip size="small" label={phase.label} color={phase.color} variant="outlined" />
                 </TableCell>

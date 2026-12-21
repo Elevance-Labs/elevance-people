@@ -174,6 +174,7 @@ export default function AddApplicationDialog({
           ))}
         </TextField>
         <TextField
+          className="money-input"
           label="Current salary"
           type="number"
           placeholder="Optional"
@@ -183,6 +184,7 @@ export default function AddApplicationDialog({
         />
       </Stack>
       <TextField
+        className="money-input"
         label="Expected salary"
         type="number"
         placeholder="Optional"

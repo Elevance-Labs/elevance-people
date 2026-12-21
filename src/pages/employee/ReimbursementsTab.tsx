@@ -10,6 +10,7 @@ import { PAYABLE_STATUSES } from '../../lib/payroll'
 import { REIMBURSEMENT_SELECT } from '../../lib/reimbursements'
 import type { Reimbursement } from '../../lib/types'
 import { read, useTabData, type TabProps } from './useTabData'
+import { Money } from '../../components/Money'
 
 // Whether an employee may claim, and every claim of theirs; one opens in the
 // same dialog as on the reimbursements page, with the viewer's actions.
@@ -43,7 +44,12 @@ export default function ReimbursementsTab({ employee, nameOf }: TabProps) {
       <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center' }}>
         <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           {canClaim ? 'Can claim reimbursements' : 'Can’t claim reimbursements themselves'}
-          {paid > 0 && ` · ${formatPkr(paid)} paid out`}
+          {paid > 0 && (
+            <>
+              {' '}
+              · <Money>{formatPkr(paid)}</Money> paid out
+            </>
+          )}
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
         <Button component={Link} to="/finance/reimbursements?tab=claimants">

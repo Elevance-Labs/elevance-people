@@ -44,6 +44,7 @@ import {
 } from '../lib/reimbursements'
 import type { Reimbursement, ReimbursementStatus } from '../lib/types'
 import { usePhone } from './usePhone'
+import { Money } from './Money'
 
 export function ReimbursementStatusChip({
   status,
@@ -106,7 +107,7 @@ export function ClaimsTable({
                   </Typography>
                 </TableCell>
                 <TableCell>{formatDate(c.expense_date)}</TableCell>
-                <TableCell align="right">{formatPkr(Number(c.amount))}</TableCell>
+                <TableCell align="right"><Money>{formatPkr(Number(c.amount))}</Money></TableCell>
                 <TableCell>
                   <ReimbursementStatusChip status={c.status} />
                 </TableCell>
@@ -266,7 +267,7 @@ export function ReimbursementDialog({
       <DialogContent>
         <Stack spacing={2}>
           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <Typography variant="h6">{formatPkr(Number(claim.amount))}</Typography>
+            <Typography variant="h6"><Money>{formatPkr(Number(claim.amount))}</Money></Typography>
             <ReimbursementStatusChip status={claim.status} />
           </Stack>
           <Detail label="Description">

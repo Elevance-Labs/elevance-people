@@ -49,6 +49,8 @@ import {
   totalOf,
 } from '../../lib/payroll'
 import type { BonusType, DirectoryEntry, Payroll, PayrollItem, PayrollStatus } from '../../lib/types'
+import { Money } from '../../components/Money'
+import { useMoneyHidden } from '../../components/useMoneyHidden'
 
 type Field = (typeof HR_FIELDS)[number] | (typeof FINANCE_FIELDS)[number]
 type Form = Record<Field, string>
@@ -98,6 +100,8 @@ const MOVES: Record<PayrollStatus, { label: string; message: (period: string) =>
 export default function PayrollDetail() {
   const { id = '' } = useParams()
   const { isHr, isFinance, isCompanyAdmin } = useAuth()
+  // A focused field is readable, so none is focused for you while amounts are hidden.
+  const [moneyHidden] = useMoneyHidden()
   const [payroll, setPayroll] = useState<Payroll | null>(null)
   const [items, setItems] = useState<PayrollItem[]>([])
   const [people, setPeople] = useState<DirectoryEntry[]>([])
@@ -247,6 +251,7 @@ export default function PayrollDetail() {
   const field = (f: Field, label: string, editable: boolean, extra: object = {}) =>
     form && (
       <TextField
+        className={REMARKS.includes(f) || f === 'absent_days' ? undefined : 'money-input'}
         label={label}
         value={form[f]}
         onChange={(e) => setForm((v) => v && { ...v, [f]: e.target.value })}
@@ -408,10 +413,10 @@ export default function PayrollDetail() {
                       align="right"
                       sx={key === 'net_salary' || key === 'gross_salary' ? { fontWeight: 600 } : undefined}
                     >
-                      {key === 'absent_days' ? i.absent_days : formatAmount(i[key])}
+                      {key === 'absent_days' ? i.absent_days : <Money>{formatAmount(i[key])}</Money>}
                       {key === 'bonus' && i.bonus_type === 'percent' && (
                         <Typography component="span" variant="caption" sx={{ color: 'text.secondary', ml: 0.5 }}>
-                          ({i.bonus_value}%)
+                          (<Money>{i.bonus_value}%</Money>)
                         </Typography>
                       )}
                     </TableCell>
@@ -462,7 +467,7 @@ export default function PayrollDetail() {
                   </TableCell>
                   {AMOUNT_COLUMNS.map(([key]) => (
                     <TableCell key={key} align="right">
-                      {key === 'absent_days' ? totalOf(items, key) : formatAmount(totalOf(items, key))}
+                      {key === 'absent_days' ? totalOf(items, key) : <Money>{formatAmount(totalOf(items, key))}</Money>}
                     </TableCell>
                   ))}
                   <TableCell colSpan={draft ? 3 : 2} />
@@ -484,7 +489,7 @@ export default function PayrollDetail() {
       >
         <Typography variant="subtitle2">HR</Typography>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
-          {field('basic_salary', 'Basic salary', isHr, { autoFocus: isHr })}
+          {field('basic_salary', 'Basic salary', isHr, { autoFocus: isHr && !moneyHidden })}
           {field('contractual_amount', 'Contractual amount', isHr)}
           {field('absent_days', 'Absent days', isHr, { helperText: 'Half days allowed, e.g. 1.5' })}
         </Box>
@@ -506,7 +511,7 @@ export default function PayrollDetail() {
             </TextField>
           )}
           {field('bonus_value', form?.bonus_type === 'percent' ? 'Bonus %' : 'Bonus', isFinance, {
-            autoFocus: !isHr && isFinance,
+            autoFocus: !isHr && isFinance && !moneyHidden,
           })}
           {field('absent_deduction', 'Absent deduction', isFinance)}
           {field('allowance', 'Allowance', isFinance)}
@@ -520,8 +525,8 @@ export default function PayrollDetail() {
         {preview && (
           <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'action.hover' }} aria-label="Worked out">
             <Typography variant="body2">
-              Gross salary <strong>PKR {formatAmount(grossOf(preview))}</strong> · Net payable{' '}
-              <strong>PKR {formatAmount(netOf(preview))}</strong>
+              Gross salary <strong><Money>PKR {formatAmount(grossOf(preview))}</Money></strong> · Net payable{' '}
+              <strong><Money>PKR {formatAmount(netOf(preview))}</Money></strong>
             </Typography>
             <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {preview.advance_deducted

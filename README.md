@@ -78,6 +78,7 @@ Work, Support, People and Grow wear the same shell, so switching between them do
 - **Navigation** on the left, with the current page tinted. **Collapse**, at its foot, folds it to a rail of icons (hover one for its name) and expands it again. The choice is remembered and shared by the four apps, so the screen keeps its shape as you switch.
 - **Type and colour**: Roboto, bold page titles, the same indigo, corners, buttons and table headings.
 - **Light or dark**: **account menu → Theme** picks *Light*, *Dark* or *System* (follow the device; the default). The choice is remembered in the browser and shared by the four apps.
+- **Hide amounts** (People only): the **eye** in the header, beside your avatar, blurs every salary, payroll, payslip and reimbursement amount, open dialogs included, for when you share your screen. Click it again to show them. An amount field you click into is readable while you type. The choice is remembered in the browser. It only covers the screen: it changes nobody's access, and downloads (payslip PDF, payroll CSV) keep their figures.
 
 The look is set in `src/theme` and the shell in the layout component of each app. They are kept the same by hand: a change to one belongs in all four.
 

@@ -34,6 +34,7 @@ import { monthOf, salaryOn, totalOf } from '../../lib/salary'
 import type { Employee, LeaveBalance, OrgNode, Reimbursement, SalaryRevision } from '../../lib/types'
 import type { Checklists } from './ChecklistsCard'
 import { read, useTabData, type TabProps } from './useTabData'
+import { Money } from '../../components/Money'
 
 type Attention = { key: string; text: string; detail?: string; to: string }
 
@@ -146,7 +147,7 @@ export default function OverviewTab({
         <SummaryCard
           tab="salary"
           label="Current salary"
-          value={own ? 'In your profile' : salary ? formatPkr(totalOf(salary)) : '—'}
+          value={own ? 'In your profile' : salary ? <Money>{formatPkr(totalOf(salary))}</Money> : '—'}
           detail={own ? null : salary ? `A month, since ${monthOf(salary.effective_from)}` : 'No approved salary'}
         />
         <SummaryCard
@@ -171,7 +172,11 @@ export default function OverviewTab({
           label="Open claims"
           value={data.claims.length}
           detail={
-            data.claims.length ? `${formatPkr(data.claims.reduce((s, c) => s + Number(c.amount), 0))} in all` : null
+            data.claims.length ? (
+              <>
+                <Money>{formatPkr(data.claims.reduce((s, c) => s + Number(c.amount), 0))}</Money> in all
+              </>
+            ) : null
           }
         />
       </Box>
@@ -277,7 +282,7 @@ function SummaryCard({
   tab: string
   label: string
   value: ReactNode
-  detail: string | null
+  detail: ReactNode
 }) {
   return (
     <Card variant="outlined" aria-label={label}>

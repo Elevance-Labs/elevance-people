@@ -74,6 +74,7 @@ import type {
   Onboarding,
   SalaryCurrency,
 } from '../../lib/types'
+import { Money } from '../../components/Money'
 
 // Long enough to read a CV without the viewer's link expiring.
 const CV_URL_SECONDS = 60 * 60
@@ -443,14 +444,14 @@ export default function ApplicationDialog({
             {details?.current_salary != null && (
               <Fact icon={<PaymentsOutlinedIcon fontSize="small" />}>
                 <span aria-label="Current salary">
-                  {formatMoney(details.current_salary, details.current_salary_currency)}
+                  <Money>{formatMoney(details.current_salary, details.current_salary_currency)}</Money>
                 </span>{' '}
                 / month current
               </Fact>
             )}
             {details?.expected_salary != null && (
               <Fact icon={<PaymentsOutlinedIcon fontSize="small" />}>
-                <span aria-label="Expected salary">{formatPkr(details.expected_salary)}</span> / month expected
+                <span aria-label="Expected salary"><Money>{formatPkr(details.expected_salary)}</Money></span> / month expected
               </Fact>
             )}
             <Fact icon={<WorkOutlineIcon fontSize="small" />}>{jobTitle}</Fact>
@@ -823,6 +824,7 @@ export default function ApplicationDialog({
                     ))}
                   </TextField>
                   <TextField
+                    className="money-input"
                     label="Current salary"
                     type="number"
                     helperText="Per month, as the applicant gave it"

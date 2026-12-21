@@ -25,6 +25,7 @@ import { PAYROLL_ITEM_WITH_PAYROLL, byPeriodDesc, formatAmount, periodLabel, typ
 import { byMonthDesc, changeOf, latestOf, monthOf, salaryOn, totalOf } from '../../lib/salary'
 import type { SalaryRevision } from '../../lib/types'
 import { read, useTabData, type TabProps } from './useTabData'
+import { Money } from '../../components/Money'
 
 // An employee's salary: the one in force, an appraisal still open, the
 // history, and their line on each payroll. RLS hides the viewer's own
@@ -72,8 +73,14 @@ export default function SalaryTab({ employee }: TabProps) {
                 </Button>
               }
             >
-              Appraisal from {monthOf(open.effective_from)}: PKR {formatAmount(totalOf(open))}
-              {change && ` (${change})`} · {SALARY_REVISION_STATUS_LABELS[open.status]}
+              Appraisal from {monthOf(open.effective_from)}: <Money>PKR {formatAmount(totalOf(open))}</Money>
+              {change && (
+                <>
+                  {' '}
+                  (<Money>{change}</Money>)
+                </>
+              )}{' '}
+              · {SALARY_REVISION_STATUS_LABELS[open.status]}
             </Alert>
           )}
           {current && <CurrentSalary salary={current} />}
@@ -118,11 +125,11 @@ export default function SalaryTab({ employee }: TabProps) {
                         {periodLabel(l.payroll)}
                       </MuiLink>
                     </TableCell>
-                    <TableCell align="right">{formatAmount(Number(l.gross_salary))}</TableCell>
+                    <TableCell align="right"><Money>{formatAmount(Number(l.gross_salary))}</Money></TableCell>
                     {/* Loan and tax (and an advance, on old lines): what comes off gross. */}
-                    <TableCell align="right">{formatAmount(Number(l.gross_salary) - Number(l.net_salary))}</TableCell>
+                    <TableCell align="right"><Money>{formatAmount(Number(l.gross_salary) - Number(l.net_salary))}</Money></TableCell>
                     <TableCell align="right" sx={{ fontWeight: 500 }}>
-                      {formatAmount(Number(l.net_salary))}
+                      <Money>{formatAmount(Number(l.net_salary))}</Money>
                     </TableCell>
                     <TableCell>
                       <Chip

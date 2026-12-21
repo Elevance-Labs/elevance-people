@@ -35,6 +35,7 @@ import {
   uploadReimbursementFile,
 } from '../../lib/reimbursements'
 import type { DirectoryEntry, Reimbursement } from '../../lib/types'
+import { Money } from '../../components/Money'
 
 const EMPTY = { employee_id: '', description: '', expense_date: '', amount: '' }
 // Statuses that may log in (is_login_status): who a claim can be made for.
@@ -157,7 +158,17 @@ export default function MyReimbursements() {
     <>
       <PageHeader
         title="My reimbursements"
-        subtitle={loading ? 'Loading…' : pending ? `${formatPkr(pending)} still to be paid` : 'Claim back what you spend for work.'}
+        subtitle={
+          loading ? (
+            'Loading…'
+          ) : pending ? (
+            <>
+              <Money>{formatPkr(pending)}</Money> still to be paid
+            </>
+          ) : (
+            'Claim back what you spend for work.'
+          )
+        }
         actions={
           <Button variant="contained" startIcon={<AddIcon />} onClick={startClaim}>
             New claim
@@ -200,7 +211,7 @@ export default function MyReimbursements() {
                     </Typography>
                   </TableCell>
                   <TableCell>{formatDate(c.expense_date)}</TableCell>
-                  <TableCell align="right">{formatPkr(Number(c.amount))}</TableCell>
+                  <TableCell align="right"><Money>{formatPkr(Number(c.amount))}</Money></TableCell>
                   <TableCell>
                     <ReimbursementStatusChip status={c.status} />
                   </TableCell>
@@ -278,6 +289,7 @@ export default function MyReimbursements() {
             slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: todayIso() } }}
           />
           <TextField
+            className="money-input"
             label="Amount (PKR)"
             type="number"
             required

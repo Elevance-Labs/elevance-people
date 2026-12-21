@@ -65,6 +65,7 @@ import AppSwitcher from './AppSwitcher'
 import { useNavCollapsed } from './useNavCollapsed'
 import { FormDialog, Loading, Logo, PersonAvatar } from './common'
 import { InstallBanner, InstallNavButton } from './InstallApp'
+import { MoneyToggle } from './Money'
 import ThemeModeSwitch from './ThemeModeSwitch'
 
 const DRAWER_WIDTH = 248
@@ -339,6 +340,7 @@ export default function Layout() {
           </Typography>
           <Box sx={{ flexGrow: 1 }} />
 
+          <MoneyToggle />
           <ButtonBase
             onClick={(e) => setUserMenu(e.currentTarget)}
             aria-label="Account menu"

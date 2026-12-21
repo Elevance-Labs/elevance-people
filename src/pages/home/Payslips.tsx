@@ -35,6 +35,7 @@ import { COMPANY_DETAIL_COLUMNS, EMPTY_COMPANY_DETAILS } from '../../lib/brandin
 import { DEFAULT_PRIMARY } from '../../theme'
 import type { Payslip } from '../../lib/types'
 import { usePhone } from '../../components/usePhone'
+import { Money } from '../../components/Money'
 
 function Lines({ title, lines, total }: { title: string; lines: PayslipLine[]; total: PayslipLine }) {
   return (
@@ -51,13 +52,13 @@ function Lines({ title, lines, total }: { title: string; lines: PayslipLine[]; t
         {lines.map(([label, amount]) => (
           <TableRow key={label}>
             <TableCell>{label}</TableCell>
-            <TableCell align="right">{formatAmount(amount)}</TableCell>
+            <TableCell align="right"><Money>{formatAmount(amount)}</Money></TableCell>
           </TableRow>
         ))}
         <TableRow>
           <TableCell sx={{ fontWeight: 600 }}>{total[0]}</TableCell>
           <TableCell align="right" sx={{ fontWeight: 600 }}>
-            {formatAmount(total[1])}
+            <Money>{formatAmount(total[1])}</Money>
           </TableCell>
         </TableRow>
       </TableBody>
@@ -142,7 +143,7 @@ export default function Payslips({ person }: { person: PayslipPerson }) {
                 >
                   <TableCell sx={{ fontWeight: 500 }}>{MONTHS[s.month - 1]}</TableCell>
                   <TableCell>{s.year}</TableCell>
-                  <TableCell align="right">{formatAmount(s.net_salary)}</TableCell>
+                  <TableCell align="right"><Money>{formatAmount(s.net_salary)}</Money></TableCell>
                   <TableCell align="right">
                     <IconButton
                       aria-label={`Download ${periodLabel(s)} payslip`}
@@ -188,7 +189,7 @@ export default function Payslips({ person }: { person: PayslipPerson }) {
               sx={{ p: 1.5, display: 'flex', justifyContent: 'space-between', bgcolor: 'action.hover' }}
             >
               <Typography sx={{ fontWeight: 600 }}>Net payable salary</Typography>
-              <Typography sx={{ fontWeight: 600 }}>PKR {formatAmount(breakdown.net)}</Typography>
+              <Typography sx={{ fontWeight: 600 }}><Money>PKR {formatAmount(breakdown.net)}</Money></Typography>
             </Paper>
           </DialogContent>
         )}

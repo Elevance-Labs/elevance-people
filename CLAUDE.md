@@ -121,6 +121,10 @@ behaviour).
   `divider`, `text.*`); a fixed hex is for brand or data only, and accent text
   on the handbook pages goes through `readableInk`. The public job page stays
   light (`brandedTheme`).
+- **Amounts can be blurred.** The header's eye (`components/Money.tsx`; People
+  only, not in the sibling shells) blurs money for a shared screen. Every
+  amount shown when signed in goes in `<Money>`, a field for one takes
+  `className="money-input"`. Cosmetic, never access control.
 - **One of four apps.** `lib/suite.ts` lists the suite (Work, Support,
   People, Grow), where each lives (the sibling folder, or `VITE_SUITE_*_URL`) and the
   `?sso=<company email>` hand-over; `components/AppSwitcher` is the grid icon
@@ -397,6 +401,9 @@ behaviour).
 - `components/HrFeedback.tsx` — feedback from HR to one employee: their
   own to read and acknowledge (Me tab), or HR writing and deleting it
   (person page, employee record).
+- `components/Money.tsx` — `Money` (an amount, blurred while hidden) and
+  `MoneyToggle` (the header's eye and the blur styles); the choice is in
+  `components/useMoneyHidden.ts`, kept per browser.
 - `components/Salary.tsx` — the salary in force and the salary history table;
   shared by the profile, appraisals and the employee record.
 - `components/PeerReviews.tsx` — a reviewer's forms list, HR's cycles list

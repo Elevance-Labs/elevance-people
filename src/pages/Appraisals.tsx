@@ -46,6 +46,7 @@ import {
   totalOf,
 } from '../lib/salary'
 import type { DirectoryEntry, SalaryRevision, SalaryRevisionStatus } from '../lib/types'
+import { Money } from '../components/Money'
 
 const TABS: SalaryRevisionStatus[] = ['draft', 'review', 'approved']
 const PHASE = {
@@ -263,12 +264,12 @@ export default function Appraisals() {
                       </Stack>
                     </TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{monthOf(r.effective_from)}</TableCell>
-                    <TableCell align="right">{formatAmount(Number(r.basic_salary))}</TableCell>
-                    <TableCell align="right">{formatAmount(Number(r.contractual_amount))}</TableCell>
+                    <TableCell align="right"><Money>{formatAmount(Number(r.basic_salary))}</Money></TableCell>
+                    <TableCell align="right"><Money>{formatAmount(Number(r.contractual_amount))}</Money></TableCell>
                     <TableCell align="right" sx={{ fontWeight: 500 }}>
-                      {formatAmount(totalOf(r))}
+                      <Money>{formatAmount(totalOf(r))}</Money>
                     </TableCell>
-                    <TableCell align="right">{changeOf(before(r), r) ?? '—'}</TableCell>
+                    <TableCell align="right"><Money>{changeOf(before(r), r) ?? '—'}</Money></TableCell>
                     <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                       {r.status === 'draft' && (
                         <>
@@ -351,9 +352,16 @@ export default function Appraisals() {
         )}
         {form.employeeId && (
           <Alert severity="info" variant="outlined">
-            {current
-              ? `Current salary: ${formatAmount(totalOf(current))} (${formatAmount(Number(current.basic_salary))} basic + ${formatAmount(Number(current.contractual_amount))} contractual) from ${monthOf(current.effective_from)}.`
-              : 'No salary recorded yet. This will be their first.'}
+            {current ? (
+              <>
+                Current salary: <Money>{formatAmount(totalOf(current))}</Money> (
+                <Money>{formatAmount(Number(current.basic_salary))}</Money> basic +{' '}
+                <Money>{formatAmount(Number(current.contractual_amount))}</Money> contractual) from{' '}
+                {monthOf(current.effective_from)}.
+              </>
+            ) : (
+              'No salary recorded yet. This will be their first.'
+            )}
           </Alert>
         )}
         <TextField
@@ -369,6 +377,7 @@ export default function Appraisals() {
         />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField
+            className="money-input"
             label="Basic salary"
             type="number"
             required
@@ -378,6 +387,7 @@ export default function Appraisals() {
             slotProps={{ htmlInput: { min: 0, step: 'any' } }}
           />
           <TextField
+            className="money-input"
             label="Contractual amount"
             type="number"
             fullWidth
@@ -388,7 +398,13 @@ export default function Appraisals() {
         </Stack>
         {form.basic !== '' && (
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            Total {formatAmount(totalOf(draft))} a month{current && changeOf(current, draft) && ` · ${changeOf(current, draft)}`}
+            Total <Money>{formatAmount(totalOf(draft))}</Money> a month
+            {current && changeOf(current, draft) && (
+              <>
+                {' '}
+                · <Money>{changeOf(current, draft)}</Money>
+              </>
+            )}
           </Typography>
         )}
         <TextField
@@ -419,8 +435,13 @@ export default function Appraisals() {
               ? `${who}’s draft appraisal will be deleted.`
               : action?.kind === 'review'
                 ? `A company admin will review ${who}’s appraisal. It can’t be edited while in review.`
-                : action &&
-                  `${who}’s salary becomes ${formatAmount(totalOf(action.revision))} a month from ${monthOf(action.revision.effective_from)}. Once approved it can’t be changed; a later appraisal replaces it.`}
+                : action && (
+                    <>
+                      {who}’s salary becomes <Money>{formatAmount(totalOf(action.revision))}</Money> a month from{' '}
+                      {monthOf(action.revision.effective_from)}. Once approved it can’t be changed; a later appraisal
+                      replaces it.
+                    </>
+                  )}
           </>
         }
         confirmLabel={action?.kind === 'delete' ? 'Delete' : action?.kind === 'review' ? 'Send' : 'Approve'}

@@ -25,6 +25,7 @@ import { supabase } from '../../lib/supabase'
 import { REIMBURSEMENT_STATUS_LABELS, formatEmployeeNumber, formatPkr } from '../../lib/constants'
 import { REIMBURSEMENT_SELECT } from '../../lib/reimbursements'
 import type { DirectoryEntry, Employee, Reimbursement, ReimbursementStatus } from '../../lib/types'
+import { Money } from '../../components/Money'
 
 const STATUSES = Object.keys(REIMBURSEMENT_STATUS_LABELS) as ReimbursementStatus[]
 // Statuses that may log in (is_login_status): the people who can be allowed to claim.
@@ -120,7 +121,7 @@ function Claims() {
         </TextField>
         {!loading && (
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            {shown.length} {shown.length === 1 ? 'claim' : 'claims'} · {formatPkr(total)}
+            {shown.length} {shown.length === 1 ? 'claim' : 'claims'} · <Money>{formatPkr(total)}</Money>
           </Typography>
         )}
       </Stack>
