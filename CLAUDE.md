@@ -14,7 +14,8 @@ behaviour).
 - Modules so far: **home** (dashboard, handbook, resources, own profile),
   **employee records** (with documents), **org chart**, **appraisals**
   (salary history), **performance**
-  (monthly 1:1 reviews: KPIs, expectations, quarterly goal; HR feedback;
+  (monthly 1:1 reviews: KPIs, expectations, quarterly goal; employees'
+  monthly self-ratings on the same; HR feedback;
   quarterly peer reviews; feedback on one's manager at each monthly 1:1),
   **leaves** (types,
   quotas, requests, two-step approval, public holidays), **hiring** (job openings, each with a
@@ -82,6 +83,11 @@ behaviour).
   through `review_start` / `_submit` / `_acknowledge` and is final once
   submitted (no reopen, by design); clients
   write only a draft's text and ratings, as the employee's current manager.
+  A self-rating is created only by `self_review_start` and submitted only by
+  `self_review_submit` (final); clients write only their own draft's text and
+  ratings. **Both rate first**: RLS gives a manager the self-rating only once
+  that month's review is submitted, and the employee the review only once
+  their self-rating is (or they had acknowledged it); never widen either.
   A peer review cycle is created and moves only through `peer_cycle_create`
   / `_open` / `_close`, a peer review is submitted only through
   `peer_review_submit` (final), and a subject reads responses about them
@@ -188,7 +194,7 @@ behaviour).
   link, for password logins); no other routes exist until signed in.
 - `/dashboard` — everyone; the landing page. *To do* first
   (`components/Todos.tsx`, builders in `lib/todos.ts`: performance reminders,
-  leave to approve, claims to approve / process / disburse, one nudge per
+  self-ratings, leave to approve, claims to approve / process / disburse, one nudge per
   onboarding / offboarding section left — a department's to the manager in
   it, the rest to HR — offboarding details and sign-off, each open payroll's next
   step and a start nudge from the 25th, appraisals to approve, equipment
@@ -238,13 +244,17 @@ behaviour).
   *Peer cycles* (HR: each quarter's peer reviews, set one up), *Manager
   feedback* (HR: a month's feedback on managers, `?tab=manager`, and its
   questions). The *Me* tab starts with the current 1:1 (`my_one_on_one`):
-  due date, the review's state, and one's feedback on the manager. *My team*
+  due date, one's self-rating, the review's state, and one's feedback on the
+  manager; then earlier months still to rate oneself for. *My team*
   and the review form show the due date prominently. `/performance/reviews/:id`
   — everyone (RLS decides): the form for the current manager while a draft,
   read-only otherwise (submit asks to confirm); acknowledge (the employee).
   `/performance/people/:id` — HR and managers: one person's report and reviews,
   plus private notes for their current manager and (HR, not their own) HR
   feedback. The *Me* tab also shows the employee's HR feedback.
+  `/performance/self/:id` — everyone (RLS decides): one self-rating, editable
+  by its author until submitted. The review page shows it beside the review
+  once both are in.
   `/performance/peer/:id` — everyone (RLS decides): one peer review form,
   editable by its reviewer while open and unsubmitted. `/performance/cycles/:id`
   — HR: a cycle's due date, questions (draft only), who reviews whom, open /
@@ -356,6 +366,8 @@ behaviour).
   client mirrors of the goal rule (`review_goal_quarter`, what a draft rates
   and sets), the submit checks and the due date, the weighted overall score,
   the score summary across reviews (dashboard), review states and error messages.
+- `selfReviews.ts` — self-rating select, the first month that has one (mirror
+  of `self_review_first_period`), submit checks, states and error messages.
 - `peerReviews.ts` — peer review selects, quarters and labels, a form's
   state (to do, overdue, submitted, missed), per-question averages, the
   question and response limits (mirrors of the SQL), error messages.
@@ -395,6 +407,11 @@ behaviour).
   (stat tiles, overall-score chart, month-by-month table) and review list;
   shared by the Me tab, the person page and the employee record; the score
   summary (dashboard).
+- `components/ReviewLines.tsx` — the KPI, expectation and goal progress
+  inputs shared by the review and the self-rating, with the other side's
+  rating beside each once both are in.
+- `components/SelfReviews.tsx` — self-rating state chip, the *Rate yourself*
+  button, earlier months still to do (Me tab), and the list of submitted ones.
 - `components/PrivateNotes.tsx` — a manager's one private note about a report
   (a text block, saved on blur or Save); on the review form and the person
   page, for the current manager only.
@@ -409,7 +426,7 @@ behaviour).
 - `components/PeerReviews.tsx` — a reviewer's forms list, HR's cycles list
   and set-up dialog, a subject's responses with names (HR), and the subject's anonymised peer feedback (Me tab).
 - `components/ManagerFeedback.tsx` — the employee's current 1:1 card (Me tab:
-  due date, their review's state, their feedback on the manager), and HR's
+  due date, their self-rating, their review's state, their feedback on the manager), and HR's
   tab: who owes feedback for a month, averages per manager with names, the
   questions.
 - `components/Careers.tsx` — the public careers pages' frame (branded theme,
@@ -617,9 +634,20 @@ Full detail in `supabase/schema.sql`.
   rule (`review_goal_quarter`; one goal per person and quarter, partial
   unique index) and stamps `late` on the first submit. HR reads all but
   their own drafts, the manager all of their report's, the employee their
-  own once submitted. `performance_due` lists who is due a review for a
+  own once submitted and self-rated for that month (`own_review_open`). `performance_due` lists who is due a review for a
   month (HR everyone, a manager their reports). Days follow
   `company_today` (Pakistan time). Cascades away with the employee.
+- `self_reviews` (+ `self_review_kpis`, `self_review_expectations`) — an
+  employee's rating of themselves, one per person and month (`period`, due as
+  the review, `late` after, never closes), from `self_review_first_period`
+  (December 2026). Separate from reviews, so never in scores. `self_review_start`:
+  last month's for whoever is due a review, or an earlier month's with a
+  review. `self_review_sync` keeps drafts in line with the designation and the
+  quarter's goal (the triggers `review_sync` runs on, and both submits). RLS:
+  the author their own; once submitted, the manager after that month's review
+  is (`can_read_self_review`), and HR who aren't their manager.
+  `my_self_reviews_due` — the caller's months still to do. `performance_due`
+  and `my_one_on_one` carry whether it's in. Cascades away with the employee.
 - `manager_notes` — one private note per manager and report (unique), for
   1:1s. Author stamped by trigger, not client-writable; every policy is
   author only (not the employee, not HR); insert also needs
@@ -650,7 +678,7 @@ Full detail in `supabase/schema.sql`.
   their own; HR all but feedback about themselves; never the manager.
   `manager_feedback_due` — HR: who owes it for a month, not rows about the
   caller. `my_one_on_one` — the caller's current 1:1: due date, manager, the
-  review's state (not contents) and their feedback's.
+  review's state (not contents), their feedback's and their self-rating's.
 - `branding` — one row: logo path, primary colour, perks (jsonb checked by
   `valid_perks`), company details (names, address, internal / external
   emails and numbers, INC and NTN; payslips show them). Everyone signed in
@@ -722,12 +750,13 @@ Full detail in `supabase/schema.sql`.
   `my_peer_feedback`.
 - The monthly 1:1: from the 1st, `my_one_on_one` shows the employee their
   1:1 and `performance_due` the manager theirs (no job) → the manager's
-  review (`review_start` → `review_submit`) and the employee's *Give
-  feedback* (`manager_feedback_start` → `manager_feedback_submit`), both due
-  the 10th → the employee reads the review; HR reads the feedback.
+  review (`review_start` → `review_submit`), the employee's self-rating
+  (`self_review_start` → `self_review_submit`) and *Give feedback*
+  (`manager_feedback_start` → `manager_feedback_submit`), all due the 10th →
+  once review and self-rating are both in, each reads the other's; HR reads the feedback.
 - Monthly review: `review_start` (manager, from *My team*) → draft saved as
-  the lines and review row are updated → `review_submit` → the employee reads
-  it and `review_acknowledge`s. Nothing reopens a submitted review.
+  the lines and review row are updated → `review_submit` → the employee, once
+  self-rated, reads it and `review_acknowledge`s. Nothing reopens a submitted review.
 - Reimbursement: receipts uploaded → insert (in review) → HR
   `reimbursement_move` approve → finance processed → proof uploaded (if
   any) → `reimbursement_disburse`. Uploads are removed if the insert or

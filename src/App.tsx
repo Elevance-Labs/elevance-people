@@ -79,6 +79,7 @@ function SignedIn() {
         <Route path="/performance" element={<pages.performance.Page />} />
         <Route path="/performance/reviews/:id" element={<pages.performanceReview.Page />} />
         {(isHr || isManager) && <Route path="/performance/people/:id" element={<pages.performancePerson.Page />} />}
+        <Route path="/performance/self/:id" element={<pages.selfReview.Page />} />
         <Route path="/performance/peer/:id" element={<pages.peerReview.Page />} />
         <Route path="/performance/manager-feedback/:id" element={<pages.managerFeedbackForm.Page />} />
         {isHr && <Route path="/performance/cycles/:id" element={<pages.peerCycle.Page />} />}

@@ -40,6 +40,8 @@ import { PerformanceReport, ReviewList, ReviewStateChip } from '../../components
 import { HrFeedback } from '../../components/HrFeedback'
 import { MyPeerFeedback, PeerCycles, PeerReviewList } from '../../components/PeerReviews'
 import { ManagerFeedbackAdmin, MyOneOnOne } from '../../components/ManagerFeedback'
+import { EarlierSelfReviews, SelfReviewChip, SelfReviewList } from '../../components/SelfReviews'
+import { SELF_REVIEW_WITH_LINES, hasSelfReview, selfReviewState, type SelfReviewWithLines } from '../../lib/selfReviews'
 
 // One page for the module; each tab shows to whoever it concerns. The tab
 // lives in the URL (?tab=team), the month on the team and people tabs too
@@ -100,6 +102,7 @@ function MyPerformance() {
   const { employee } = useAuth()
   const me = employee!.id
   const [reviews, setReviews] = useState<ReviewWithLines[]>([])
+  const [selfReviews, setSelfReviews] = useState<SelfReviewWithLines[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -115,6 +118,12 @@ function MyPerformance() {
         else setReviews(data as unknown as ReviewWithLines[])
         setLoading(false)
       })
+    supabase
+      .from('self_reviews')
+      .select(SELF_REVIEW_WITH_LINES)
+      .eq('employee_id', me)
+      .eq('status', 'submitted')
+      .then(({ data }) => setSelfReviews((data ?? []) as unknown as SelfReviewWithLines[]))
   }, [me])
 
   if (loading) return <LinearProgress />
@@ -129,6 +138,7 @@ function MyPerformance() {
         </Alert>
       )}
       <MyOneOnOne />
+      <EarlierSelfReviews />
       <PerformanceReport reviews={reviews} />
       <HrFeedback employeeId={me} name={employee!.full_name} mode="employee" />
       <MyPeerFeedback />
@@ -138,6 +148,14 @@ function MyPerformance() {
         </Typography>
         <ReviewList reviews={reviews} empty="No reviews yet." />
       </Box>
+      {selfReviews.length > 0 && (
+        <Box component="section" aria-label="Self-ratings">
+          <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
+            Self-ratings
+          </Typography>
+          <SelfReviewList selfReviews={selfReviews} empty="" />
+        </Box>
+      )}
     </Stack>
   )
 }
@@ -220,7 +238,7 @@ function DueList({ scope }: { scope: 'team' | 'people' }) {
           {left > 0 && (
             <Typography variant="body2">
               {left} of {reviewable.length} still to submit. Hold each 1:1 and submit its review by then; your reports
-              give their feedback on you at the same time.
+              {hasSelfReview(month) ? 'rate themselves and ' : ''}give their feedback on you at the same time.
             </Typography>
           )}
         </Alert>
@@ -266,6 +284,7 @@ function DueList({ scope }: { scope: 'team' | 'people' }) {
               <TableRow>
                 <TableCell>Employee</TableCell>
                 {scope === 'people' && <TableCell>Manager</TableCell>}
+                {hasSelfReview(month) && <TableCell>Self-rating</TableCell>}
                 <TableCell>Review</TableCell>
                 <TableCell>Submitted</TableCell>
                 <TableCell>Acknowledged</TableCell>
@@ -299,6 +318,17 @@ function DueList({ scope }: { scope: 'team' | 'people' }) {
                       {r.manager_name ?? <Chip size="small" color="warning" variant="outlined" label="No manager" />}
                     </TableCell>
                   )}
+                  {hasSelfReview(month) && (
+                    <TableCell>
+                      {r.manager_id ? (
+                        <SelfReviewChip
+                          state={selfReviewState({ due_date: r.due_date, submitted_at: r.self_submitted_at, late: r.self_late })}
+                        />
+                      ) : (
+                        '—'
+                      )}
+                    </TableCell>
+                  )}
                   <TableCell>{r.manager_id ? <ReviewStateChip state={reviewState(r)} /> : '—'}</TableCell>
                   <TableCell>{r.submitted_at ? formatDay(r.submitted_at) : '—'}</TableCell>
                   <TableCell>{r.acknowledged_at ? formatDay(r.acknowledged_at) : '—'}</TableCell>
@@ -324,7 +354,7 @@ function DueList({ scope }: { scope: 'team' | 'people' }) {
               ))}
               {!loading && !rows.length && (
                 <TableRow>
-                  <TableCell colSpan={6} sx={{ py: 8, textAlign: 'center', color: 'text.secondary' }}>
+                  <TableCell colSpan={7} sx={{ py: 8, textAlign: 'center', color: 'text.secondary' }}>
                     {scope === 'team'
                       ? `None of your reports is due a review for ${monthLabel(month)}.`
                       : `Nobody is due a review for ${monthLabel(month)}.`}

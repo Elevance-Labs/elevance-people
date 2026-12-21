@@ -37,12 +37,15 @@ import {
   type FeedbackWithAnswers,
 } from '../lib/managerFeedback'
 import type { DirectoryEntry, ManagerFeedbackDue, ManagerFeedbackQuestion, OneOnOne } from '../lib/types'
+import { hasSelfReview } from '../lib/selfReviews'
 import { PersonAvatar } from './common'
+import { RateYourselfButton } from './SelfReviews'
 
 /**
  * The signed-in person's current 1:1 (last month's), as soon as it's due:
- * the due date, where their manager's review of them stands (they read it
- * once submitted), and their own feedback on the manager. Nothing for
+ * the due date, their rating of themselves, where their manager's review of
+ * them stands (they read it once both are in), and their own feedback on the
+ * manager. Nothing for
  * someone not due one (no manager, or joined since).
  */
 export function MyOneOnOne() {
@@ -71,7 +74,11 @@ export function MyOneOnOne() {
   const manager = row.manager_name ?? 'your manager'
   const countdown = dueCountdown(row.due_date)
   const feedback = feedbackState(row.feedback_id ? { submitted_at: row.feedback_submitted_at, late: null } : null, row.period)
-  const allDone = row.review_status === 'submitted' && !!row.feedback_submitted_at
+  // Neither side sees the other's ratings until both are in.
+  const selfRates = hasSelfReview(row.period)
+  const selfDone = !selfRates || !!row.self_submitted_at
+  const reviewIn = row.review_status === 'submitted'
+  const allDone = reviewIn && selfDone && !!row.feedback_submitted_at
   const review =
     row.review_status === 'submitted'
       ? { label: 'Submitted', color: 'success' as const }
@@ -91,19 +98,46 @@ export function MyOneOnOne() {
         />
       </Stack>
       <Stack divider={<Divider flexItem />} sx={{ mt: 1.5 }}>
+        {selfRates && (
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ py: 1.5, alignItems: { sm: 'center' } }}>
+            <Box sx={{ flexGrow: 1 }}>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                Your self-rating
+              </Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                {selfDone
+                  ? `${manager} can read it once they have submitted your review.`
+                  : `Rate yourself on what ${manager} rates you on. You see each other's ratings once both are in.`}
+              </Typography>
+            </Box>
+            <Chip
+              size="small"
+              variant="outlined"
+              label={selfDone ? 'Submitted' : countdown.overdue ? 'Overdue' : row.self_review_id ? 'In progress' : 'To do'}
+              color={selfDone ? 'success' : countdown.overdue ? 'error' : 'info'}
+            />
+            {selfDone ? (
+              <Button onClick={() => navigate(`/performance/self/${row.self_review_id}`)}>View</Button>
+            ) : (
+              <RateYourselfButton period={row.period} selfReviewId={row.self_review_id} />
+            )}
+          </Stack>
+        )}
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ py: 1.5, alignItems: { sm: 'center' } }}>
           <Box sx={{ flexGrow: 1 }}>
             <Typography variant="body2" sx={{ fontWeight: 500 }}>
               Your review, from {manager}
             </Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              {row.review_status === 'submitted'
-                ? 'Ready to read.'
+              {reviewIn
+                ? selfDone
+                  ? 'Ready to read.'
+                  : 'It’s in. You can read it once you have submitted your self-rating.'
                 : `${manager} fills it in at your 1:1; you can read it once it's submitted.`}
             </Typography>
           </Box>
           <Chip size="small" label={review.label} color={review.color} variant="outlined" />
-          {row.review_status === 'submitted' && row.review_id && (
+          {reviewIn && selfDone && row.review_id && (
             <Button onClick={() => navigate(`/performance/reviews/${row.review_id}`)}>Read</Button>
           )}
         </Stack>

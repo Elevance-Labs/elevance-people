@@ -4,22 +4,26 @@ import { Alert, Box, LinearProgress, Stack, Typography } from '@mui/material'
 import { useAuth } from '../../auth/AuthProvider'
 import { supabase } from '../../lib/supabase'
 import { REVIEW_WITH_LINES, type ReviewWithLines } from '../../lib/performance'
+import { SELF_REVIEW_WITH_LINES, type SelfReviewWithLines } from '../../lib/selfReviews'
 import type { DirectoryEntry } from '../../lib/types'
 import { PageHeader } from '../../components/common'
 import { PerformanceReport, ReviewList } from '../../components/Performance'
 import { PrivateNotes } from '../../components/PrivateNotes'
 import { HrFeedback } from '../../components/HrFeedback'
+import { SelfReviewList } from '../../components/SelfReviews'
 
 // One person's performance, for HR and their manager: the report from their
 // submitted reviews, and every review (drafts too) to open. RLS decides which
 // reviews come back. Their current manager also keeps private notes here, and
-// HR writes them feedback (which their manager doesn't see).
+// HR writes them feedback (which their manager doesn't see). Their submitted
+// self-ratings follow; the manager gets a month's after reviewing it.
 export default function Person() {
   const { id } = useParams()
   const { employee, isHr } = useAuth()
   const [isTheirManager, setIsTheirManager] = useState(false)
   const [person, setPerson] = useState<Pick<DirectoryEntry, 'full_name' | 'designation' | 'department'> | null>(null)
   const [reviews, setReviews] = useState<ReviewWithLines[]>([])
+  const [selfReviews, setSelfReviews] = useState<SelfReviewWithLines[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -28,13 +32,15 @@ export default function Person() {
       supabase.from('employee_directory').select('full_name, designation, department').eq('id', id!).maybeSingle(),
       supabase.from('performance_reviews').select(REVIEW_WITH_LINES).eq('employee_id', id!),
       supabase.from('org_chart_nodes').select('manager_id').eq('employee_id', id!).maybeSingle(),
-    ]).then(([personRes, reviewsRes, nodeRes]) => {
-      const failure = personRes.error ?? reviewsRes.error ?? nodeRes.error
+      supabase.from('self_reviews').select(SELF_REVIEW_WITH_LINES).eq('employee_id', id!).eq('status', 'submitted'),
+    ]).then(([personRes, reviewsRes, nodeRes, selfRes]) => {
+      const failure = personRes.error ?? reviewsRes.error ?? nodeRes.error ?? selfRes.error
       if (failure) setError(failure.message)
       else if (!personRes.data) setError('Employee not found.')
       else {
         setPerson(personRes.data as Pick<DirectoryEntry, 'full_name' | 'designation' | 'department'>)
         setReviews(reviewsRes.data as unknown as ReviewWithLines[])
+        setSelfReviews(selfRes.data as unknown as SelfReviewWithLines[])
         setIsTheirManager((nodeRes.data as { manager_id: string | null } | null)?.manager_id === employee!.id)
       }
       setLoading(false)
@@ -60,6 +66,15 @@ export default function Person() {
             Reviews
           </Typography>
           <ReviewList reviews={reviews} empty="No reviews yet." />
+        </Box>
+        <Box component="section" aria-label="Self-ratings">
+          <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
+            Self-ratings
+          </Typography>
+          <SelfReviewList
+            selfReviews={selfReviews}
+            empty={isTheirManager ? "None to show. A month's appears once you have both submitted." : 'None submitted yet.'}
+          />
         </Box>
       </Stack>
     </>

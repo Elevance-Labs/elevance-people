@@ -16,6 +16,7 @@ import { Loading } from '../../components/common'
 import { HrFeedback } from '../../components/HrFeedback'
 import { PeerResponses } from '../../components/PeerReviews'
 import { PerformanceReport, ReviewList } from '../../components/Performance'
+import { SelfReviewList } from '../../components/SelfReviews'
 import { supabase } from '../../lib/supabase'
 import { FEEDBACK_WITH_ANSWERS, type FeedbackWithAnswers } from '../../lib/managerFeedback'
 import { REVIEW_WITH_LINES, formatScore, monthLabel, type ReviewWithLines } from '../../lib/performance'
@@ -25,12 +26,13 @@ import {
   type AssignmentWithAnswers,
   type AssignmentWithCycle,
 } from '../../lib/peerReviews'
+import { SELF_REVIEW_WITH_LINES, type SelfReviewWithLines } from '../../lib/selfReviews'
 import type { PeerReviewQuestion } from '../../lib/types'
 import { read, useTabData, type TabProps } from './useTabData'
 
 type PeerRow = AssignmentWithCycle & AssignmentWithAnswers
 
-// Everything on an employee's performance: their report and reviews, feedback
+// Everything on an employee's performance: their report, reviews and submitted self-ratings, feedback
 // from HR (written here), what peers wrote about them, and feedback on
 // managers both ways. RLS never gives the viewer what is about themselves
 // (their draft reviews, peer reviews, feedback on them), so their own record
@@ -39,9 +41,12 @@ export default function PerformanceTab({ employee, managerId, nameOf }: TabProps
   const { employee: me } = useAuth()
   const own = employee.id === me!.id
   const load = useCallback(async () => {
-    const [reviews, peers, given, received] = await Promise.all([
+    const [reviews, selfReviews, peers, given, received] = await Promise.all([
       read<ReviewWithLines[]>(
         supabase.from('performance_reviews').select(REVIEW_WITH_LINES).eq('employee_id', employee.id),
+      ),
+      read<SelfReviewWithLines[]>(
+        supabase.from('self_reviews').select(SELF_REVIEW_WITH_LINES).eq('employee_id', employee.id).eq('status', 'submitted'),
       ),
       own
         ? []
@@ -70,7 +75,7 @@ export default function PerformanceTab({ employee, managerId, nameOf }: TabProps
       ? await read<PeerReviewQuestion[]>(supabase.from('peer_review_questions').select('*').in('cycle_id', cycleIds))
       : []
     const submitted = (forms: FeedbackWithAnswers[]) => forms.filter((f) => f.submitted_at)
-    return { reviews, peers, questions, given: submitted(given), received: submitted(received) }
+    return { reviews, selfReviews, peers, questions, given: submitted(given), received: submitted(received) }
   }, [employee.id, own])
   const { data, error } = useTabData(load)
 
@@ -85,7 +90,7 @@ export default function PerformanceTab({ employee, managerId, nameOf }: TabProps
     <Stack spacing={4}>
       {own && (
         <Alert severity="info">
-          Draft reviews of you, and what peers and reports wrote about you, aren’t shown here.{' '}
+          Draft reviews of you, reviews of months you haven’t rated yourself for, and what peers and reports wrote about you, aren’t shown here.{' '}
           <MuiLink component={Link} to="/performance">
             Your own performance page
           </MuiLink>{' '}
@@ -96,6 +101,17 @@ export default function PerformanceTab({ employee, managerId, nameOf }: TabProps
       <Box component="section" aria-label="Reviews">
         <Heading>Reviews</Heading>
         <ReviewList reviews={data.reviews} empty="No reviews yet." />
+      </Box>
+      <Box component="section" aria-label="Self-ratings">
+        <Heading>Self-ratings</Heading>
+        <SelfReviewList
+          selfReviews={data.selfReviews}
+          empty={
+            !own && managerId === me!.id
+              ? 'None to show. A month’s appears once you have both submitted.'
+              : 'None submitted yet.'
+          }
+        />
       </Box>
       {!own && <HrFeedback employeeId={employee.id} name={employee.full_name} mode="hr" />}
 

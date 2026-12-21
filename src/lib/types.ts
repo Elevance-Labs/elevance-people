@@ -712,6 +712,38 @@ export interface ReviewDue {
   submitted_at: string | null
   late: boolean | null
   acknowledged_at: string | null
+  // Their self-rating for the month, once submitted (never what it says).
+  self_submitted_at: string | null
+  self_late: boolean | null
+}
+
+// An employee's rating of themselves for a month. Their manager reads it once
+// that month's review is submitted, and they the review once this is.
+export interface SelfReview {
+  id: string
+  employee_id: string
+  // The month rated, as its first day (YYYY-MM-01).
+  period: string
+  // The 10th of the month after.
+  due_date: string
+  status: ReviewStatus
+  comments: string | null
+  // The goal of the rated month's quarter, copied in, and its progress out of 10.
+  goal_rated: string | null
+  goal_progress: number | null
+  created_at: string
+  updated_at: string
+  submitted_at: string | null
+  late: boolean
+}
+
+// A row of the my_self_reviews_due RPC: a month still to rate oneself for.
+export interface SelfReviewDue {
+  period: string
+  due_date: string
+  // Null until started.
+  self_review_id: string | null
+  review_status: ReviewStatus | null
 }
 
 // A manager's one running note about a direct report, for their 1:1s. Only
@@ -852,4 +884,6 @@ export interface OneOnOne {
   review_submitted_at: string | null
   feedback_id: string | null
   feedback_submitted_at: string | null
+  self_review_id: string | null
+  self_submitted_at: string | null
 }

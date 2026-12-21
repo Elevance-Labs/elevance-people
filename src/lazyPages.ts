@@ -42,6 +42,7 @@ export const performancePerson = lazyPage(() => import('./pages/performance/Pers
 export const peerReview = lazyPage(() => import('./pages/performance/PeerReview'))
 export const peerCycle = lazyPage(() => import('./pages/performance/PeerCycle'))
 export const managerFeedbackForm = lazyPage(() => import('./pages/performance/ManagerFeedbackForm'))
+export const selfReview = lazyPage(() => import('./pages/performance/SelfReview'))
 export const jobOpeningForm = lazyPage(() => import('./pages/hiring/JobOpeningForm'))
 export const announcements = lazyPage(() => import('./pages/company/Announcements'))
 
@@ -54,6 +55,6 @@ export const preloadAllPages = () => Promise.all([
   leaveRequests, companyLeaves, holidays, branding, jobOpenings, applications, jobPosting, jobPostings,
   onboarding, onboardingDetail, offboarding, offboardingDetail, checklist, handbook, resources, guidePage,
   profile, payrolls, payrollDetail, reimbursements, myReimbursements, equipmentList, equipmentForm, vendors,
-  guides, performance, performanceReview, performancePerson, peerReview, peerCycle, managerFeedbackForm,
+  guides, performance, performanceReview, performancePerson, peerReview, peerCycle, managerFeedbackForm, selfReview,
   jobOpeningForm, announcements,
 ].map((p) => p.preload()))

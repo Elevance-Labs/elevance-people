@@ -39,6 +39,7 @@ import type {
   PerformanceReview,
   Reimbursement,
   ReviewDue,
+  SelfReviewDue,
 } from '../lib/types'
 
 const ICONS: Record<TodoArea, ReactNode> = {
@@ -66,7 +67,7 @@ type OnboardingRun = {
 
 // What's waiting on the person in Performance: reviews of their reports still
 // to submit (managers), their own reviews and HR feedback still to
-// acknowledge, peer reviews to write, feedback on their manager while its
+// acknowledge, months to rate themselves for, peer reviews to write, feedback on their manager while its
 // window is open, and (HR) a quarter with no peer reviews set up.
 function usePerformanceTodos(add: (source: string, todos: Todo[]) => void) {
   const { employee, isManager, isHr } = useAuth()
@@ -145,6 +146,22 @@ function usePerformanceTodos(add: (source: string, todos: Todo[]) => void) {
             : [],
         )
       })
+    supabase.rpc('my_self_reviews_due').then(({ data }) =>
+      add(
+        'self-reviews',
+        ((data ?? []) as SelfReviewDue[]).map((r) => ({
+          key: `self-review-${r.period}`,
+          area: 'performance',
+          text:
+            r.review_status === 'submitted'
+              ? `Rate yourself for ${monthLabel(r.period)} to read your review.`
+              : `Rate yourself for ${monthLabel(r.period)}.`,
+          due: r.due_date,
+          to: r.self_review_id ? `/performance/self/${r.self_review_id}` : '/performance',
+          action: 'Rate yourself',
+        })),
+      ),
+    )
     supabase
       .rpc('my_one_on_one')
       .maybeSingle()

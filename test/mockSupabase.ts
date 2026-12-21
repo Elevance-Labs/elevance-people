@@ -748,6 +748,12 @@ function withEmbeds(table: Table, row: Row): Row {
         answers: rowsIn('peer_review_answers').filter((a) => a.assignment_id === row.id).map((a) => ({ ...a })),
       }
     }
+    case 'self_reviews':
+      return {
+        ...row,
+        kpis: rowsIn('self_review_kpis').filter((k) => k.review_id === row.id).map((k) => ({ ...k })),
+        expectations: rowsIn('self_review_expectations').filter((x) => x.review_id === row.id).map((x) => ({ ...x })),
+      }
     case 'manager_feedback':
       return {
         ...row,
@@ -1684,11 +1690,13 @@ const RPCS: Record<string, (args: Row) => unknown> = {
       .map((e) => {
         const managerId = (rowsIn('org_chart_nodes').find((n) => n.employee_id === e.id)?.manager_id ?? null) as string | null
         const r = rowsIn('performance_reviews').find((x) => x.employee_id === e.id && x.period === period)
+        const s = rowsIn('self_reviews').find((x) => x.employee_id === e.id && x.period === period && x.submitted_at)
         return {
           employee_id: e.id, full_name: e.full_name, designation: find('designations', e.designation_id)?.title ?? null,
           manager_id: managerId, manager_name: managerId ? find('employees', managerId)?.full_name : null,
           review_id: r?.id ?? null, status: r?.status ?? null, due_date: dueOf(String(period)),
           submitted_at: r?.submitted_at ?? null, late: r?.late ?? null, acknowledged_at: r?.acknowledged_at ?? null,
+          self_submitted_at: s?.submitted_at ?? null, self_late: s?.late ?? null,
         }
       })
       .filter((r) => hr || r.manager_id === me?.id)
@@ -1789,12 +1797,72 @@ const RPCS: Record<string, (args: Row) => unknown> = {
     const e = find('employees', me.id)
     const due = ['probation', 'extended_probation', 'active', 'notice_period'].includes(String(e?.status)) && !!managerId &&
       String(e?.date_of_joining) <= period
-    if (!r && !f && !due) return null
+    const s = rowsIn('self_reviews').find((x) => x.employee_id === me.id && x.period === period)
+    if (!r && !f && !s && !due) return null
     return {
       period, due_date: dueOf(period), manager_id: managerId, manager_name: managerId ? find('employees', managerId)?.full_name : null,
       review_id: r?.id ?? null, review_status: r?.status ?? null, review_submitted_at: r?.submitted_at ?? null,
       feedback_id: f?.id ?? null, feedback_submitted_at: f?.submitted_at ?? null,
+      self_review_id: s?.id ?? null, self_submitted_at: s?.submitted_at ?? null,
     }
+  },
+
+  // The caller's self-rating for a month, with their designation's KPIs and
+  // expectations and the goal of its quarter, made the first time. Its id.
+  self_review_start: ({ p_period: period }) => {
+    const me = authState.bound!.id
+    const existing = rowsIn('self_reviews').find((x) => x.employee_id === me && x.period === period)
+    if (existing) return existing.id
+    const id = `new-${nextId++}`
+    const designation = find('employees', me)?.designation_id
+    const quarterOf = (p: string, plus = 0) => {
+      const [y, m] = p.split('-').map(Number)
+      return Math.floor((y * 12 + m - 1 + plus) / 3)
+    }
+    const goal = rowsIn('performance_reviews').find((r) => r.employee_id === me && r.status === 'submitted' && r.goal_set &&
+      String(r.period) < String(period) && quarterOf(String(r.period), 1) === quarterOf(String(period)))
+    rowsIn('self_reviews').push({
+      id, employee_id: me, period, due_date: dueOf(String(period)), status: 'draft', comments: null,
+      goal_rated: goal?.goal_set ?? null, goal_progress: null, created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(), submitted_at: null, late: false,
+    })
+    rowsIn('kpis').filter((k) => k.designation_id === designation)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+      .forEach((k, i) => rowsIn('self_review_kpis').push({
+        id: `new-${nextId++}`, review_id: id, kpi_id: k.id, name: k.name, description: k.description, target: k.target,
+        weight: k.weight, sort_order: i, rating: null, note: null,
+      }))
+    rowsIn('expectations').filter((x) => x.designation_id === designation)
+      .sort((a, b) => String(a.title).localeCompare(String(b.title)))
+      .forEach((x, i) => rowsIn('self_review_expectations').push({
+        id: `new-${nextId++}`, review_id: id, expectation_id: x.id, title: x.title, sort_order: i, met: null, note: null,
+      }))
+    return id
+  },
+
+  self_review_submit: ({ p_review_id: id }) => {
+    const s = find('self_reviews', id)
+    const today = new Date().toISOString().slice(0, 10)
+    if (s) Object.assign(s, { status: 'submitted', submitted_at: new Date().toISOString(), late: today > String(s.due_date) })
+    return null
+  },
+
+  // The months the caller still has to rate themselves for, from December 2026.
+  my_self_reviews_due: () => {
+    const me = authState.bound?.id
+    const managed = rowsIn('org_chart_nodes').some((n) => n.employee_id === me && n.manager_id)
+    const reviews = rowsIn('performance_reviews').filter((r) => r.employee_id === me)
+    const own = rowsIn('self_reviews').filter((s) => s.employee_id === me)
+    const months = new Set([
+      ...(managed ? [lastMonth()] : []),
+      ...reviews.filter((r) => !r.acknowledged_at || r.period === lastMonth()).map((r) => String(r.period)),
+      ...own.map((s) => String(s.period)),
+    ])
+    return [...months].filter((p) => p >= '2026-12-01' && !own.some((s) => s.period === p && s.submitted_at)).sort()
+      .map((p) => ({
+        period: p, due_date: dueOf(p), self_review_id: own.find((s) => s.period === p)?.id ?? null,
+        review_status: reviews.find((r) => r.period === p)?.status ?? null,
+      }))
   },
 
   // A draft with the latest earlier cycle's questions, or the starter ones.

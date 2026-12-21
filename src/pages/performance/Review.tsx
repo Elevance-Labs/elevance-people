@@ -1,21 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import {
-  Alert,
-  Box,
-  Button,
-  Divider,
-  LinearProgress,
-  MenuItem,
-  Paper,
-  Stack,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup,
-  Typography,
-} from '@mui/material'
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
-import CancelIcon from '@mui/icons-material/Cancel'
+import { Alert, Box, Button, LinearProgress, Stack, TextField, Typography } from '@mui/material'
 import { useAuth } from '../../auth/AuthProvider'
 import { supabase } from '../../lib/supabase'
 import { formatDate, formatDay } from '../../lib/constants'
@@ -35,40 +20,14 @@ import {
   submitProblems,
   type ReviewWithLines,
 } from '../../lib/performance'
+import { SELF_REVIEW_WITH_LINES, hasSelfReview, type SelfReviewWithLines } from '../../lib/selfReviews'
 import type { DirectoryEntry, PerformanceReview, ReviewExpectation, ReviewKpi } from '../../lib/types'
 import { ConfirmDialog, PageHeader } from '../../components/common'
 import { ReviewStateChip } from '../../components/Performance'
 import { PrivateNotes } from '../../components/PrivateNotes'
+import { Block, ExpectationLines, GoalProgress, KpiLines, RATING_HINT, Text } from '../../components/ReviewLines'
 
 type GoalSource = Pick<PerformanceReview, 'id' | 'period' | 'status' | 'goal_set'>
-
-const RATING_HINT = '1 well below · 2 below · 3 meets · 4 above · 5 well above expectations'
-
-function Block({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
-  return (
-    <Paper variant="outlined" component="section" aria-label={title} sx={{ p: { xs: 2, sm: 3 } }}>
-      <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
-        {title}
-      </Typography>
-      {subtitle && (
-        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-          {subtitle}
-        </Typography>
-      )}
-      <Stack spacing={2.5} divider={<Divider flexItem />} sx={{ mt: 2 }}>
-        {children}
-      </Stack>
-    </Paper>
-  )
-}
-
-function Text({ value }: { value: string | null }) {
-  return (
-    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: value ? undefined : 'text.secondary' }}>
-      {value || '—'}
-    </Typography>
-  )
-}
 
 // The parts of a draft the manager writes, compared to decide what to save.
 const reviewFields = (r: ReviewWithLines) => ({
@@ -90,6 +49,9 @@ export default function Review() {
   const [people, setPeople] = useState<Map<string, DirectoryEntry>>(new Map())
   const [managerId, setManagerId] = useState<string | null>(null)
   const [others, setOthers] = useState<GoalSource[]>([])
+  // The employee's own rating of the month: the manager gets it once this
+  // review is submitted (RLS), so it never sways a draft.
+  const [self, setSelf] = useState<SelfReviewWithLines | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [problems, setProblems] = useState<string[]>([])
@@ -97,6 +59,7 @@ export default function Review() {
   const [notice, setNotice] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
 
+  // Returns whether a submitted review still waits on the self-rating to be read.
   const load = useCallback(async () => {
     const { data, error: loadError } = await supabase
       .from('performance_reviews')
@@ -104,29 +67,42 @@ export default function Review() {
       .eq('id', id!)
       .maybeSingle()
     if (loadError || !data) {
-      setError(loadError ? loadError.message : 'Review not found.')
+      setError(
+        loadError
+          ? loadError.message
+          : 'Review not found. A review of you opens once you have submitted your self-rating for that month.',
+      )
       setLoading(false)
-      return
+      return false
     }
     const review = sortLines(data as unknown as ReviewWithLines)
     const ids = [review.employee_id, review.submitted_by].filter((x): x is string => !!x)
-    const [peopleRes, nodeRes, othersRes] = await Promise.all([
+    const [peopleRes, nodeRes, othersRes, selfRes] = await Promise.all([
       supabase.from('employee_directory').select('id, full_name, designation').in('id', ids),
       supabase.from('org_chart_nodes').select('manager_id').eq('employee_id', review.employee_id).maybeSingle(),
       // The person's other reviews decide what the draft does with the goal.
       supabase.from('performance_reviews').select('id, period, status, goal_set').eq('employee_id', review.employee_id),
+      supabase
+        .from('self_reviews')
+        .select(SELF_REVIEW_WITH_LINES)
+        .eq('employee_id', review.employee_id)
+        .eq('period', review.period)
+        .eq('status', 'submitted')
+        .maybeSingle(),
     ])
-    const failure = peopleRes.error ?? nodeRes.error ?? othersRes.error
+    const failure = peopleRes.error ?? nodeRes.error ?? othersRes.error ?? selfRes.error
     if (failure) setError(failure.message)
     else {
       setPeople(new Map((peopleRes.data as DirectoryEntry[]).map((p) => [p.id, p])))
       setManagerId((nodeRes.data as { manager_id: string | null } | null)?.manager_id ?? null)
       setOthers(othersRes.data as GoalSource[])
+      setSelf(selfRes.data as unknown as SelfReviewWithLines | null)
       setSaved(review)
       setDraft(review)
       setError(null)
     }
     setLoading(false)
+    return !selfRes.data && hasSelfReview(review.period)
   }, [id])
 
   useEffect(() => {
@@ -147,6 +123,8 @@ export default function Review() {
     draft.kpis.some((k, i) => !same(kpiFields(k), kpiFields(saved.kpis[i]))) ||
     draft.expectations.some((x, i) => !same(expectationFields(x), expectationFields(saved.expectations[i])))
   const score = overallScore(draft.kpis)
+  const selfScore = self && overallScore(self.kpis)
+  const selfLabel = own ? 'Your self-rating' : 'Self-rating'
 
   const setKpi = (i: number, change: Partial<ReviewKpi>) =>
     setDraft((d) => d && { ...d, kpis: d.kpis.map((k, j) => (j === i ? { ...k, ...change } : k)) })
@@ -202,8 +180,8 @@ export default function Review() {
       const { error: submitError } = await supabase.rpc('review_submit', { p_review_id: draft!.id })
       if (submitError) setError(reviewError(submitError))
       else {
-        setNotice(`Submitted. ${person?.full_name ?? 'They'} can now read it.`)
-        await load()
+        const waiting = await load()
+        setNotice(`Submitted. ${person?.full_name ?? 'They'} can ${waiting ? 'read it once they have rated themselves' : 'now read it'}.`)
       }
     }
     setBusy(null)
@@ -229,7 +207,8 @@ export default function Review() {
     <>
       <PageHeader
         title={`${own ? 'Your' : `${person?.full_name ?? 'Employee'}'s`} ${monthLabel(draft.period)} review`}
-        subtitle={[person?.designation, `Due ${formatDate(draft.due_date)}`, score != null && `Overall ${formatScore(score)} / 5`]
+        subtitle={[person?.designation, `Due ${formatDate(draft.due_date)}`, score != null && `Overall ${formatScore(score)} / 5`,
+          selfScore != null && `${selfLabel} ${formatScore(selfScore)} / 5`]
           .filter(Boolean)
           .join(' · ')}
         back={own ? '/performance' : managerId === me ? '/performance?tab=team' : `/performance/people/${draft.employee_id}`}
@@ -259,7 +238,15 @@ export default function Review() {
             </Typography>
             <Typography variant="body2">
               Fill it in at your 1:1 with {person?.full_name ?? 'them'}, then submit it.
+              {hasSelfReview(draft.period) &&
+                " They rate themselves too: neither of you sees the other's ratings until you have both submitted."}
             </Typography>
+          </Alert>
+        )}
+        {draft.status === 'submitted' && !own && !self && !draft.acknowledged_at && hasSelfReview(draft.period) && (
+          <Alert severity="warning" variant="outlined">
+            {person?.full_name ?? 'The employee'} hasn't submitted their self-rating yet. They can read this review once
+            they do, and theirs will show here beside it.
           </Alert>
         )}
         {draft.status === 'draft' && !editable && (
@@ -274,141 +261,35 @@ export default function Review() {
         {managerId === me && <PrivateNotes employeeId={draft.employee_id} name={person?.full_name ?? 'them'} />}
 
         <Block title="KPIs" subtitle={editable ? RATING_HINT : 'Rated out of 5'}>
-          {draft.kpis.map((k, i) => (
-            <Box key={k.id} component="section" aria-label={k.name}>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'flex-start' } }}>
-                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                  <Typography sx={{ fontWeight: 500 }}>{k.name}</Typography>
-                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                    {[k.target && `Target: ${k.target}`, k.weight != null && `Weight ${Number(k.weight)}%`, k.description]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Typography>
-                </Box>
-                {editable ? (
-                  <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    value={k.rating}
-                    onChange={(_, value: number | null) => value != null && setKpi(i, { rating: value })}
-                    aria-label={`Rating for ${k.name}`}
-                  >
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <ToggleButton key={n} value={n} sx={{ width: 40 }}>
-                        {n}
-                      </ToggleButton>
-                    ))}
-                  </ToggleButtonGroup>
-                ) : (
-                  <Typography variant="h6" component="p" sx={{ flexShrink: 0 }}>
-                    {k.rating ?? '—'}
-                    <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
-                      {' '}/ 5
-                    </Typography>
-                  </Typography>
-                )}
-              </Stack>
-              {editable ? (
-                <TextField
-                  label="Note"
-                  fullWidth
-                  multiline
-                  minRows={1}
-                  required={k.rating != null && k.rating <= 2}
-                  helperText={k.rating != null && k.rating <= 2 ? 'Needed for a rating of 1 or 2' : undefined}
-                  value={k.note ?? ''}
-                  onChange={(e) => setKpi(i, { note: e.target.value })}
-                  sx={{ mt: 1.5 }}
-                />
-              ) : (
-                k.note && (
-                  <Box sx={{ mt: 1 }}>
-                    <Text value={k.note} />
-                  </Box>
-                )
-              )}
-            </Box>
-          ))}
-          {!draft.kpis.length && <Text value="This designation has no KPIs." />}
+          <KpiLines
+            kpis={draft.kpis}
+            editable={editable}
+            notesRequired
+            onChange={setKpi}
+            other={self && { label: selfLabel, lines: self.kpis }}
+          />
         </Block>
 
         <Block title="Expectations">
-          {draft.expectations.map((x, i) => (
-            <Box key={x.id} component="section" aria-label={x.title}>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
-                <Typography sx={{ flexGrow: 1, fontWeight: 500 }}>{x.title}</Typography>
-                {editable ? (
-                  <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    value={x.met}
-                    onChange={(_, value: boolean | null) => value != null && setExpectation(i, { met: value })}
-                    aria-label={`Was "${x.title}" met`}
-                  >
-                    <ToggleButton value={true} color="success">
-                      Met
-                    </ToggleButton>
-                    <ToggleButton value={false} color="error">
-                      Not met
-                    </ToggleButton>
-                  </ToggleButtonGroup>
-                ) : (
-                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
-                    {x.met ? <CheckCircleIcon color="success" fontSize="small" /> : <CancelIcon color="error" fontSize="small" />}
-                    <Typography variant="body2">{x.met ? 'Met' : 'Not met'}</Typography>
-                  </Stack>
-                )}
-              </Stack>
-              {editable ? (
-                <TextField
-                  label="Note"
-                  fullWidth
-                  multiline
-                  minRows={1}
-                  required={x.met === false}
-                  helperText={x.met === false ? 'Needed when not met' : undefined}
-                  value={x.note ?? ''}
-                  onChange={(e) => setExpectation(i, { note: e.target.value })}
-                  sx={{ mt: 1.5 }}
-                />
-              ) : (
-                x.note && (
-                  <Box sx={{ mt: 1 }}>
-                    <Text value={x.note} />
-                  </Box>
-                )
-              )}
-            </Box>
-          ))}
-          {!draft.expectations.length && <Text value="This designation has no expectations." />}
+          <ExpectationLines
+            expectations={draft.expectations}
+            editable={editable}
+            notesRequired
+            onChange={setExpectation}
+            other={self && { label: selfLabel, lines: self.expectations }}
+          />
         </Block>
 
         <Block title="Goal">
           {rated && (
-            <Box>
-              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                {rated.quarter} goal
-              </Typography>
-              <Text value={rated.goal} />
-              {editable ? (
-                <TextField
-                  select
-                  label="Progress"
-                  required
-                  value={draft.goal_progress ?? ''}
-                  onChange={(e) => setField({ goal_progress: Number(e.target.value) })}
-                  sx={{ mt: 1.5, minWidth: 160 }}
-                >
-                  {Array.from({ length: 11 }, (_, n) => (
-                    <MenuItem key={n} value={n}>
-                      {n} / 10
-                    </MenuItem>
-                  ))}
-                </TextField>
-              ) : (
-                <Typography sx={{ mt: 1, fontWeight: 500 }}>Progress {draft.goal_progress ?? '—'} / 10</Typography>
-              )}
-            </Box>
+            <GoalProgress
+              goal={rated.goal}
+              quarter={rated.quarter}
+              progress={draft.goal_progress}
+              editable={editable}
+              onChange={(goal_progress) => setField({ goal_progress })}
+              other={self && { label: selfLabel, progress: self.goal_progress }}
+            />
           )}
           {setsQuarter && (
             <Box>
@@ -477,6 +358,12 @@ export default function Review() {
           )}
         </Block>
 
+        {self && (
+          <Block title={own ? 'Your comments' : `${person?.full_name ?? 'Employee'}'s comments`} subtitle="From the self-rating">
+            <Text value={self.comments} />
+          </Block>
+        )}
+
         {problems.length > 0 && (
           <Alert severity="warning">
             Before submitting:
@@ -518,7 +405,7 @@ export default function Review() {
         title="Submit this review?"
         message={`Once submitted it can't be changed or reopened, by you or anyone else. ${
           person?.full_name ?? 'The employee'
-        } will be able to read it.`}
+        } will be able to read it${hasSelfReview(draft.period) ? ' once they have submitted their self-rating' : ''}.`}
         confirmLabel="Submit"
         onConfirm={submit}
         onClose={() => setConfirming(false)}
