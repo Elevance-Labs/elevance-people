@@ -35,7 +35,7 @@ import {
 } from '../../lib/peerReviews'
 import type { DirectoryEntry, MyPeerReviewer, PeerReviewCycle, PeerReviewQuestion } from '../../lib/types'
 import { ConfirmDialog, PageHeader, PersonAvatar } from '../../components/common'
-import { PeerResponses } from '../../components/PeerReviews'
+import { LowPeerChip, PeerResponses } from '../../components/PeerReviews'
 
 type Person = Pick<DirectoryEntry, 'id' | 'full_name' | 'designation' | 'status'>
 const LOGIN_STATUSES = ['probation', 'extended_probation', 'active', 'notice_period']
@@ -394,7 +394,9 @@ export default function PeerCycle() {
                 <Paper key={subjectId} variant="outlined" component="section" aria-label={nameOf(subjectId)} sx={{ p: 2 }}>
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
                     <PersonAvatar name={nameOf(subjectId)} size={32} />
-                    <Typography sx={{ fontWeight: 500, flexGrow: 1 }}>{nameOf(subjectId)}</Typography>
+                    <Typography sx={{ fontWeight: 500 }}>{nameOf(subjectId)}</Typography>
+                    <LowPeerChip rows={closed ? theirs : []} subjectId={subjectId} />
+                    <Box sx={{ flexGrow: 1 }} />
                     <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                       {theirs.length ? `${done.length} of ${theirs.length} submitted` : 'Add at least one reviewer'}
                     </Typography>

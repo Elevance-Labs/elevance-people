@@ -771,6 +771,80 @@ export interface HrFeedback {
   acknowledged_at: string | null
 }
 
+export type PipStatus = 'draft' | 'active' | 'passed' | 'failed' | 'cancelled'
+export type PipOutcome = 'notice_period' | 'termination'
+
+// A performance improvement plan. Written only by the pip_* RPCs; HR reads all
+// but a draft about themselves, the employee and their manager once started.
+export interface Pip {
+  id: string
+  employee_id: string
+  status: PipStatus
+  reason: string
+  start_date: string
+  end_date: string
+  check_in_weeks: 1 | 2
+  created_by: string | null
+  created_at: string
+  started_by: string | null
+  started_at: string | null
+  acknowledged_at: string | null
+  employee_comment: string | null
+  evaluation: string | null
+  // What followed a failed one.
+  outcome: PipOutcome | null
+  last_working_day: string | null
+  cancel_reason: string | null
+  closed_by: string | null
+  closed_at: string | null
+}
+
+export interface PipArea {
+  id: string
+  pip_id: string
+  title: string
+  target: string
+  sort_order: number
+}
+
+// One per date due, empty until submitted.
+export interface PipCheckIn {
+  id: string
+  pip_id: string
+  due_date: string
+  feedback: string | null
+  submitted_by: string | null
+  submitted_at: string | null
+  late: boolean
+}
+
+export interface PipRating {
+  id: string
+  check_in_id: string
+  area_id: string
+  rating: number
+  note: string | null
+}
+
+export interface PipExtension {
+  id: string
+  pip_id: string
+  previous_end_date: string
+  end_date: string
+  reason: string
+  extended_by: string | null
+  created_at: string
+}
+
+// pip_suggestions: someone whose last two scored reviews average below half of 5.
+export interface PipSuggestion {
+  employee_id: string
+  full_name: string
+  // Out of 5.
+  score: number
+  review_id: string
+}
+
 export type PeerCycleStatus = 'draft' | 'open' | 'closed'
 
 // A quarter's peer reviews. Created and moved only by the peer_cycle_* RPCs;

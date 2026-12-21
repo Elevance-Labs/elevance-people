@@ -84,6 +84,30 @@ export function averages(questions: Pick<PeerReviewQuestion, 'id' | 'prompt' | '
     })
 }
 
+// Below this average (out of 5) HR is told someone's peer reviews are low.
+// Questions are statements to agree with, so a low rating is a bad one.
+export const LOW_PEER_SCORE = 3
+// How long after a cycle closes the dashboard keeps saying so.
+export const LOW_PEER_DAYS = 30
+
+/**
+ * Who got low peer reviews in one closed cycle, with their average: everyone
+ * with enough submitted responses whose ratings average below LOW_PEER_SCORE.
+ */
+export function lowPeerScores(
+  assignments: (Pick<PeerReviewAssignment, 'subject_id' | 'submitted_at'> & { answers: Pick<PeerReviewAnswer, 'rating'>[] })[],
+) {
+  const low = new Map<string, number>()
+  for (const subject of new Set(assignments.map((a) => a.subject_id))) {
+    const responses = assignments.filter((a) => a.subject_id === subject && a.submitted_at)
+    const ratings = responses.flatMap((a) => a.answers.flatMap((x) => (x.rating == null ? [] : [x.rating])))
+    if (responses.length < MIN_RESPONSES || !ratings.length) continue
+    const average = ratings.reduce((s, r) => s + r, 0) / ratings.length
+    if (average < LOW_PEER_SCORE) low.set(subject, average)
+  }
+  return low
+}
+
 export function peerError(error: { code?: string; message: string }) {
   if (error.message.includes('peer_review_assignments_pair_key')) return 'They already review this person in this cycle.'
   if (error.message.includes('peer_review_assignments_not_self')) return 'Nobody reviews themselves.'

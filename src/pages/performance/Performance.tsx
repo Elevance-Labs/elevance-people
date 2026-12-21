@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -44,6 +44,7 @@ import { ReviewStateChip } from '../../components/Performance'
 import { PerformanceTrend } from '../../components/PerformanceTrend'
 import { QuarterlyFeedback } from '../../components/QuarterlyFeedback'
 import { PeerCycles, PeerReviewList } from '../../components/PeerReviews'
+import { PipAdmin, PipSection } from '../../components/Pips'
 import { ManagerFeedbackAdmin, MyOneOnOne } from '../../components/ManagerFeedback'
 import { EarlierSelfReviews, SelfReviewChip } from '../../components/SelfReviews'
 import { SELF_REVIEW_WITH_LINES, hasSelfReview, selfReviewState, type SelfReviewWithLines } from '../../lib/selfReviews'
@@ -56,6 +57,7 @@ const TABS = [
   { value: 'team', label: 'My team', managersOnly: true },
   { value: 'peer', label: 'Peer reviews', reviewersOnly: true },
   { value: 'people', label: 'People', hrOnly: true },
+  { value: 'pips', label: 'PIPs', hrOnly: true },
   { value: 'cycles', label: 'Peer cycles', hrOnly: true },
   { value: 'manager', label: 'Manager feedback', hrOnly: true },
 ]
@@ -96,6 +98,7 @@ export default function Performance() {
       {tab === 'team' && <DueList scope="team" />}
       {tab === 'people' && <DueList scope="people" />}
       {tab === 'peer' && <PeerReviewList />}
+      {tab === 'pips' && <PipAdmin />}
       {tab === 'cycles' && <PeerCycles />}
       {tab === 'manager' && <ManagerFeedbackAdmin />}
     </>
@@ -166,6 +169,7 @@ function MyPerformance() {
           {unread === 1 ? 'A review is' : `${unread} reviews are`} waiting for you to read and acknowledge.
         </Alert>
       )}
+      <PipSection employeeId={me} />
       <MyOneOnOne />
       <EarlierSelfReviews />
       <PerformanceTrend reviews={data.reviews} selfReviews={data.selfReviews} peers={data.peers} />
@@ -188,6 +192,8 @@ function DueList({ scope }: { scope: 'team' | 'people' }) {
   const [starting, setStarting] = useState<string | null>(null)
   // My team: the reports the manager has private notes about.
   const [noted, setNoted] = useState<Set<string>>(new Set())
+  // Who is on a performance improvement plan, and which (RLS: a manager's reports').
+  const [pips, setPips] = useState<Map<string, string>>(new Map())
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -215,6 +221,16 @@ function DueList({ scope }: { scope: 'team' | 'people' }) {
       .neq('body', '')
       .then(({ data }) => setNoted(new Set(((data ?? []) as { employee_id: string }[]).map((n) => n.employee_id))))
   }, [scope])
+
+  useEffect(() => {
+    supabase
+      .from('pips')
+      .select('id, employee_id')
+      .eq('status', 'active')
+      .then(({ data }) =>
+        setPips(new Map(((data ?? []) as { id: string; employee_id: string }[]).map((p) => [p.employee_id, p.id]))),
+      )
+  }, [])
 
   async function start(row: ReviewDue) {
     setStarting(row.employee_id)
@@ -325,6 +341,17 @@ function DueList({ scope }: { scope: 'team' | 'people' }) {
                           {scope === 'team' && noted.has(r.employee_id) && ' · Has private notes'}
                         </Typography>
                       </Box>
+                      {pips.has(r.employee_id) && (
+                        <Chip
+                          size="small"
+                          color="warning"
+                          label="On a PIP"
+                          component={Link}
+                          to={`/performance/pips/${pips.get(r.employee_id)}`}
+                          clickable
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      )}
                     </Stack>
                   </TableCell>
                   {scope === 'people' && (

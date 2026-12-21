@@ -16,7 +16,12 @@ import { PageHeader } from '../../components/common'
 import { PerformanceReport, ReviewList } from '../../components/Performance'
 import { PrivateNotes } from '../../components/PrivateNotes'
 import { HrFeedback } from '../../components/HrFeedback'
+import { LowPeerAlert } from '../../components/PeerReviews'
+import { PipSection } from '../../components/Pips'
+import { canPutOnPip } from '../../lib/pips'
 import { SelfReviewList } from '../../components/SelfReviews'
+
+type PersonRow = Pick<DirectoryEntry, 'id' | 'full_name' | 'designation' | 'department' | 'status'>
 
 // One person's performance, for HR and their manager: the report from their
 // submitted reviews, and every review (drafts too) to open. RLS decides which
@@ -28,16 +33,18 @@ export default function Person() {
   const { id } = useParams()
   const { employee, isHr } = useAuth()
   const [isTheirManager, setIsTheirManager] = useState(false)
-  const [person, setPerson] = useState<Pick<DirectoryEntry, 'full_name' | 'designation' | 'department'> | null>(null)
+  const [person, setPerson] = useState<PersonRow | null>(null)
   const [reviews, setReviews] = useState<ReviewWithLines[]>([])
   const [selfReviews, setSelfReviews] = useState<SelfReviewWithLines[]>([])
   const [peers, setPeers] = useState<PeerRatings[]>([])
+  // HR: every peer review about them, with answers.
+  const [peerRows, setPeerRows] = useState<(AssignmentWithCycle & AssignmentWithAnswers)[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     Promise.all([
-      supabase.from('employee_directory').select('full_name, designation, department').eq('id', id!).maybeSingle(),
+      supabase.from('employee_directory').select('id, full_name, designation, department, status').eq('id', id!).maybeSingle(),
       supabase.from('performance_reviews').select(REVIEW_WITH_LINES).eq('employee_id', id!),
       supabase.from('org_chart_nodes').select('manager_id').eq('employee_id', id!).maybeSingle(),
       supabase.from('self_reviews').select(SELF_REVIEW_WITH_LINES).eq('employee_id', id!).eq('status', 'submitted'),
@@ -53,9 +60,11 @@ export default function Person() {
       if (failure) setError(failure.message)
       else if (!personRes.data) setError('Employee not found.')
       else {
-        setPerson(personRes.data as Pick<DirectoryEntry, 'full_name' | 'designation' | 'department'>)
+        setPerson(personRes.data as PersonRow)
         setReviews(reviewsRes.data as unknown as ReviewWithLines[])
         setSelfReviews(selfRes.data as unknown as SelfReviewWithLines[])
+        if (isHr && id !== employee!.id)
+          setPeerRows((peersRes?.data ?? []) as unknown as (AssignmentWithCycle & AssignmentWithAnswers)[])
         setPeers(
           id === employee!.id
             ? ((peersRes?.data ?? []) as MyPeerFeedback[])
@@ -79,6 +88,8 @@ export default function Person() {
       />
       <Stack spacing={3}>
         {isTheirManager && <PrivateNotes employeeId={id!} name={person.full_name} />}
+        <PipSection employeeId={id!} name={person.full_name} canCreate={canPutOnPip({ id: employee!.id, isHr }, person)} />
+        {isHr && id !== employee!.id && <LowPeerAlert rows={peerRows} />}
         <PerformanceReport reviews={reviews} selfReviews={selfReviews} peers={peers} />
         {isHr && id !== employee!.id && <HrFeedback employeeId={id!} name={person.full_name} />}
         <Box component="section">

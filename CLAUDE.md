@@ -16,7 +16,8 @@ behaviour).
   (salary history), **performance**
   (monthly 1:1 reviews: KPIs, expectations, quarterly goal; employees'
   monthly self-ratings on the same; HR feedback;
-  quarterly peer reviews; feedback on one's manager at each monthly 1:1),
+  quarterly peer reviews; feedback on one's manager at each monthly 1:1;
+  performance improvement plans, PIPs),
   **leaves** (types,
   quotas, requests, two-step approval, public holidays), **hiring** (job openings, each with a
   public application page; an applications board with stages), **human
@@ -96,6 +97,11 @@ behaviour).
   `manager_feedback_submit` (final), for the month of the current 1:1;
   nothing sets a month up. An employee learns the state of their manager's
   draft review only through `my_one_on_one` (state, not contents).
+  A PIP and its parts have no client writes but deleting a draft (HR):
+  `pip_save` (draft) / `_start` / `_extend` / `_close` / `_cancel` (HR, never
+  their own), `pip_acknowledge` (the employee), `pip_check_in_submit` (the
+  manager or HR; final). A failed close changes the employee's status and
+  starts their offboarding itself.
   A reimbursement claim is inserted in review, by its employee while HR
   allows them to claim, or by a payroll role for anyone who may log in
   (`reimbursements_guard`, which stamps the creator); it moves only through
@@ -192,8 +198,9 @@ behaviour).
 - `/jobs` offers the careers page link (with and without branding).
 - Otherwise no session → `Login` (Google; email and password, with a reset
   link, for password logins); no other routes exist until signed in.
-- `/dashboard` — everyone; the landing page. *To do* first
-  (`components/Todos.tsx`, builders in `lib/todos.ts`: performance reminders,
+- `/dashboard` — everyone; the landing page. A banner while on a PIP
+  (`PipBanner`), then *To do*
+  (`components/Todos.tsx`, builders in `lib/todos.ts`: performance reminders, PIPs, low peer reviews,
   self-ratings, leave to approve, claims to approve / process / disburse, one nudge per
   onboarding / offboarding section left — a department's to the manager in
   it, the rest to HR — offboarding details and sign-off, each open payroll's next
@@ -242,7 +249,8 @@ behaviour).
   HR feedback, own feedback on the manager), *My team* (managers:
   reports' reviews for a month, `?month=`, start one), *Peer reviews*
   (anyone asked for one: their forms), *People* (HR: everyone due a review),
-  *Peer cycles* (HR: each quarter's peer reviews, set one up), *Manager
+  *PIPs* (HR: suggested, current, past), *Peer cycles* (HR: each quarter's
+  peer reviews, set one up), *Manager
   feedback* (HR: a month's feedback on managers, `?tab=manager`, and its
   questions). The *Me* tab starts with the current 1:1 (`my_one_on_one`):
   due date, one's self-rating, the review's state, and one's feedback on the
@@ -262,6 +270,11 @@ behaviour).
   close / delete, responses with names. `/performance/manager-feedback/:id` —
   everyone (RLS decides): one feedback-on-manager form, editable by its
   author until submitted or the quarter ends; read-only for HR.
+- `/performance/pips/new` (`?employee=`) — HR: write a PIP.
+  `/performance/pips/:id` — everyone (RLS decides): a draft is the form (HR);
+  else the plan: acknowledge (employee), check-ins (manager, HR), close /
+  extend / cancel (HR). Also shown on the *Me* tab, the person page and the
+  employee record (`PipSection`).
 - `/leaves` — everyone: own balance and requests; apply and cancel; the year's holidays.
 - `/leaves/requests` — HR, and managers (direct reports in the org chart):
   approve/reject; HR also records leave, changes dates, cancels.
@@ -375,7 +388,11 @@ behaviour).
   of `self_review_first_period`), submit checks, states and error messages.
 - `peerReviews.ts` — peer review selects, quarters and labels, a form's
   state (to do, overdue, submitted, missed), per-question averages, the
-  question and response limits (mirrors of the SQL), error messages.
+  question and response limits (mirrors of the SQL), who scored low in a
+  closed cycle (HR's highlight), error messages.
+- `pips.ts` — PIP select with its parts, who can be put on one, check-in
+  dates and states, area and plan scores, the closing window and form checks
+  (mirrors of the SQL), area ideas from reviews, error messages.
 - `managerFeedback.ts` — feedback-on-manager select, when a month's form
   closes (mirror of `manager_feedback_closes`), a form's state, the question
   limits, error messages. The due date and its countdown are in
@@ -434,6 +451,8 @@ behaviour).
   shared by the profile, appraisals and the employee record.
 - `components/PeerReviews.tsx` — a reviewer's forms list, HR's cycles list
   and set-up dialog, a subject's responses with names (HR), and the subject's anonymised peer feedback (Me tab).
+- `components/Pips.tsx` — PIP status chip, the dashboard's banner, one
+  person's plans (`PipSection`), HR's tab.
 - `components/ManagerFeedback.tsx` — the employee's current 1:1 card (Me tab:
   due date, their self-rating, their review's state, their feedback on the manager), and HR's
   tab: who owes feedback for a month, averages per manager with names, the
@@ -690,6 +709,18 @@ Full detail in `supabase/schema.sql`.
   `manager_feedback_due` — HR: who owes it for a month, not rows about the
   caller. `my_one_on_one` — the caller's current 1:1: due date, manager, the
   review's state (not contents), their feedback's and their self-rating's.
+- `pips` (+ `pip_areas`, `pip_check_ins`, `pip_check_in_ratings`,
+  `pip_extensions`) — a performance improvement plan: `draft` → `active` →
+  `passed` / `failed` (with outcome and last working day) / `cancelled`; one
+  open per employee (partial unique index), closed ones kept. `pip_start`
+  makes the check-in rows (`pip_check_in_dates`), `pip_extend` adds more; an
+  area is rated 1–5 at each. Closing and extending open 7 days before the
+  end. `employees_pips` trigger: leaving any other way cancels it. RLS: HR
+  all but a draft about themselves; the employee and current manager once
+  started. `pip_suggestions` — HR: whose last two scored reviews average
+  below 2.5 (`review_score`, mirror of `overallScore`), unless set aside
+  (`pip_suggestion_dismiss`, `pip_dismissals`: no client access) until the
+  next review. Cascades away with the employee.
 - `branding` — one row: logo path, primary colour, perks (jsonb checked by
   `valid_perks`), company details (names, address, internal / external
   emails and numbers, INC and NTN; payslips show them). Everyone signed in
@@ -768,6 +799,10 @@ Full detail in `supabase/schema.sql`.
 - Monthly review: `review_start` (manager, from *My team*) → draft saved as
   the lines and review row are updated → `review_submit` → the employee, once
   self-rated, reads it and `review_acknowledge`s. Nothing reopens a submitted review.
+- PIP: `pip_suggestions` (or HR's own call) → `pip_save` → `pip_start` →
+  `pip_acknowledge`, `pip_check_in_submit` at each date → `pip_close` or
+  `pip_extend`. Failed: `pip_close` sets the PIP first, then the employee's
+  status, then fills in the offboarding.
 - Reimbursement: receipts uploaded → insert (in review) → HR
   `reimbursement_move` approve → finance processed → proof uploaded (if
   any) → `reimbursement_disburse`. Uploads are removed if the insert or

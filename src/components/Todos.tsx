@@ -13,7 +13,18 @@ import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 import { formatDate } from '../lib/constants'
 import { currentCycle, monthLabel } from '../lib/performance'
-import { ASSIGNMENT_WITH_CYCLE, cycleLabel, quarterOf, type AssignmentWithCycle } from '../lib/peerReviews'
+import {
+  ASSIGNMENT_WITH_ANSWERS,
+  ASSIGNMENT_WITH_CYCLE,
+  LOW_PEER_DAYS,
+  cycleLabel,
+  lowPeerScores,
+  quarterOf,
+  type AssignmentWithAnswers,
+  type AssignmentWithCycle,
+} from '../lib/peerReviews'
+import { isoDate, todayIso } from '../lib/leaves'
+import { addDays } from '../lib/pips'
 import {
   dueCaption,
   isOverdue,
@@ -21,10 +32,12 @@ import {
   offboardingTodos,
   onboardingTodos,
   payrollTodos,
+  pipTodos,
   reimbursementTodos,
   sortTodos,
   type ChecklistPeople,
   type ChecklistTaskRow,
+  type RunningPip,
   type Todo,
   type TodoArea,
   type TodoViewer,
@@ -36,7 +49,9 @@ import type {
   OnboardingStatus,
   OrgNode,
   Payroll,
+  PeerReviewCycle,
   PerformanceReview,
+  PipSuggestion,
   Reimbursement,
   ReviewDue,
   SelfReviewDue,
@@ -227,6 +242,70 @@ function usePerformanceTodos(add: (source: string, todos: Todo[]) => void) {
   }, [me, isManager, isHr, add])
 }
 
+// Performance improvement plans: one's own to acknowledge, check-ins to fill
+// in, and (HR) plans to close and people who might need one. HR is also told
+// who got low peer reviews, for a while after a quarter's have closed.
+function usePipTodos(viewer: TodoViewer, add: (source: string, todos: Todo[]) => void) {
+  const { isHr } = viewer
+  useEffect(() => {
+    supabase
+      .from('pips')
+      .select('id, employee_id, status, start_date, end_date, acknowledged_at, check_ins:pip_check_ins(due_date, submitted_at)')
+      .eq('status', 'active')
+      .then(async ({ data, error }) => {
+        const pips = error ? [] : ((data ?? []) as unknown as RunningPip[])
+        const others = pips.some((p) => p.employee_id !== viewer.id)
+        const [suggested, nodes, directory] = await Promise.all([
+          isHr ? supabase.rpc('pip_suggestions') : null,
+          others ? supabase.from('org_chart_nodes').select('employee_id, manager_id') : null,
+          others ? supabase.from('employee_directory').select('id, full_name') : null,
+        ])
+        const managers = new Map(((nodes?.data ?? []) as OrgNode[]).map((n) => [n.employee_id, n.manager_id]))
+        const names = new Map(
+          ((directory?.data ?? []) as Pick<DirectoryEntry, 'id' | 'full_name'>[]).map((d) => [d.id, d.full_name]),
+        )
+        const people = {
+          nameOf: (id: string) => names.get(id) ?? 'A former employee',
+          managerOf: (id: string) => managers.get(id) ?? null,
+        }
+        add('pips', pipTodos(pips, (suggested?.data ?? []) as PipSuggestion[], people, viewer))
+      })
+  }, [isHr, viewer, add])
+
+  useEffect(() => {
+    if (!isHr) return
+    supabase
+      .from('peer_review_cycles')
+      .select('id, year, quarter, closed_at')
+      .eq('status', 'closed')
+      .then(async ({ data }) => {
+        const latest = ((data ?? []) as PeerReviewCycle[])
+          .filter((c) => c.closed_at && addDays(isoDate(new Date(c.closed_at)), LOW_PEER_DAYS) >= todayIso())
+          .sort((a, b) => b.year - a.year || b.quarter - a.quarter)[0]
+        if (!latest) return
+        const { data: rows } = await supabase
+          .from('peer_review_assignments')
+          .select(ASSIGNMENT_WITH_ANSWERS)
+          .eq('cycle_id', latest.id)
+        const n = lowPeerScores((rows ?? []) as unknown as AssignmentWithAnswers[]).size
+        add(
+          'low-peer-reviews',
+          n
+            ? [
+                {
+                  key: 'low-peer-reviews',
+                  area: 'performance',
+                  text: `${n === 1 ? '1 person' : `${n} people`} had low peer reviews in ${cycleLabel(latest)}.`,
+                  to: `/performance/cycles/${latest.id}`,
+                  action: 'Peer reviews',
+                },
+              ]
+            : [],
+        )
+      })
+  }, [isHr, add])
+}
+
 // The dashboard's To do list: every nudge for the viewer in one place,
 // overdue first, each linking to where it's done. Hidden when there's none.
 // Each source loads on its own and is left out if it fails; RLS decides what
@@ -242,6 +321,7 @@ export function Todos() {
   )
 
   usePerformanceTodos(add)
+  usePipTodos(viewer, add)
 
   // Company admins: appraisals waiting for their approval (RLS leaves out their own).
   useEffect(() => {

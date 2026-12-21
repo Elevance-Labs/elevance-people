@@ -765,6 +765,15 @@ function withEmbeds(table: Table, row: Row): Row {
         assignments: rowsIn('peer_review_assignments').filter((a) => a.cycle_id === row.id)
           .map((a) => ({ submitted_at: a.submitted_at })),
       }
+    case 'pips':
+      return {
+        ...row,
+        areas: rowsIn('pip_areas').filter((a) => a.pip_id === row.id).map((a) => ({ ...a })),
+        check_ins: rowsIn('pip_check_ins').filter((c) => c.pip_id === row.id).map((c) => ({
+          ...c, ratings: rowsIn('pip_check_in_ratings').filter((r) => r.check_in_id === c.id).map((r) => ({ ...r })),
+        })),
+        extensions: rowsIn('pip_extensions').filter((x) => x.pip_id === row.id).map((x) => ({ ...x })),
+      }
     case 'performance_reviews':
       return {
         ...row,
@@ -800,6 +809,19 @@ function blankAnswers(assignmentId: string, cycleId: string) {
   for (const q of rowsIn('peer_review_questions').filter((x) => x.cycle_id === cycleId))
     rowsIn('peer_review_answers').push({
       id: `new-${nextId++}`, assignment_id: assignmentId, question_id: q.id, rating: null, comment: null,
+    })
+}
+
+// A plan's blank check-ins between two dates (pip_check_in_dates).
+function pipCheckIns(p: Row, from: string, to: string) {
+  const step = Number(p.check_in_weeks) * 7
+  const length = Math.round((Date.parse(to) - Date.parse(from)) / 86400000)
+  const days = [length]
+  for (let d = step; d < length; d += step) if ((length - d) * 2 >= step) days.push(d)
+  for (const d of days)
+    rowsIn('pip_check_ins').push({
+      id: `new-${nextId++}`, pip_id: p.id, due_date: new Date(Date.parse(from) + d * 86400000).toISOString().slice(0, 10),
+      feedback: null, submitted_by: null, submitted_at: null, late: false,
     })
 }
 
@@ -1123,6 +1145,10 @@ class Query implements PromiseLike<Result> {
         rows = rowsOf(this.name).filter(this.matches).map((r) => withEmbeds(this.name, r))
         // As RLS: nobody, HR included, reads a peer review about themselves.
         if (this.name === 'peer_review_assignments') rows = rows.filter((r) => r.subject_id !== authState.bound?.id)
+        // …and nobody a draft plan about themselves, nor anyone but HR any draft.
+        if (this.name === 'pips')
+          rows = rows.filter((r) => r.status !== 'draft' ||
+            (r.employee_id !== authState.bound?.id && ['hr_admin', 'company_admin'].includes(String(authState.bound?.app_role))))
         break
       case 'insert':
         rows = input.map((r) => ({ id: `new-${nextId++}`, created_at: new Date().toISOString(), ...insertDefaults(this.name, r) }))
@@ -1945,6 +1971,82 @@ const RPCS: Record<string, (args: Row) => unknown> = {
   review_acknowledge: ({ p_review_id: id }) => {
     const r = find('performance_reviews', id)
     if (r) Object.assign(r, { acknowledged_at: new Date().toISOString() })
+    return null
+  },
+
+  // A draft plan, areas replaced each time. Returns its id.
+  pip_save: ({ p_pip_id: given, p_employee_id: who, p_reason, p_start_date, p_end_date, p_check_in_weeks, p_areas }) => {
+    const id = String(given ?? `new-${nextId++}`)
+    const values = { reason: p_reason, start_date: p_start_date, end_date: p_end_date, check_in_weeks: p_check_in_weeks }
+    if (given) Object.assign(find('pips', id)!, values)
+    else rowsIn('pips').push({
+      id, employee_id: who, status: 'draft', ...values, created_by: authState.bound?.id, created_at: new Date().toISOString(),
+      started_by: null, started_at: null, acknowledged_at: null, employee_comment: null, evaluation: null, outcome: null,
+      last_working_day: null, cancel_reason: null, closed_by: null, closed_at: null,
+    })
+    db.pip_areas = rowsIn('pip_areas').filter((a) => a.pip_id !== id)
+    ;(p_areas as Row[]).forEach((a, i) => rowsIn('pip_areas').push({ id: `new-${nextId++}`, pip_id: id, ...a, sort_order: i }))
+    return id
+  },
+
+  // Active, with a check-in every so many weeks and on the end date.
+  pip_start: ({ p_pip_id: id }) => {
+    const p = find('pips', id)!
+    Object.assign(p, { status: 'active', started_by: authState.bound?.id, started_at: new Date().toISOString() })
+    pipCheckIns(p, String(p.start_date), String(p.end_date))
+    return null
+  },
+
+  pip_acknowledge: ({ p_pip_id: id, p_comment }) => {
+    Object.assign(find('pips', id)!, { acknowledged_at: new Date().toISOString(), employee_comment: p_comment })
+    return null
+  },
+
+  pip_check_in_submit: ({ p_check_in_id: id, p_feedback, p_ratings }) => {
+    const c = find('pip_check_ins', id)!
+    Object.assign(c, {
+      feedback: p_feedback, submitted_by: authState.bound?.id, submitted_at: new Date().toISOString(),
+      late: new Date().toISOString().slice(0, 10) > String(c.due_date),
+    })
+    for (const r of p_ratings as Row[]) rowsIn('pip_check_in_ratings').push({ id: `new-${nextId++}`, check_in_id: id, ...r })
+    return null
+  },
+
+  pip_extend: ({ p_pip_id: id, p_end_date: end, p_reason }) => {
+    const p = find('pips', id)!
+    rowsIn('pip_extensions').push({
+      id: `new-${nextId++}`, pip_id: id, previous_end_date: p.end_date, end_date: end, reason: p_reason,
+      extended_by: authState.bound?.id, created_at: new Date().toISOString(),
+    })
+    pipCheckIns(p, String(p.end_date), String(end))
+    p.end_date = end
+    return null
+  },
+
+  // Failed: the employee's status changes, which starts their offboarding.
+  pip_close: ({ p_pip_id: id, p_passed: passed, p_evaluation, p_outcome, p_last_working_day }) => {
+    const p = find('pips', id)!
+    Object.assign(p, {
+      status: passed ? 'passed' : 'failed', evaluation: p_evaluation, outcome: p_outcome, last_working_day: p_last_working_day,
+      closed_by: authState.bound?.id, closed_at: new Date().toISOString(),
+    })
+    const e = find('employees', p.employee_id)
+    if (!passed && e)
+      Object.assign(e, { status: p_outcome === 'termination' ? 'terminated' : 'notice_period', date_of_separation: p_last_working_day })
+    return null
+  },
+
+  pip_cancel: ({ p_pip_id: id, p_reason }) => {
+    Object.assign(find('pips', id)!, {
+      status: 'cancelled', cancel_reason: p_reason, closed_by: authState.bound?.id, closed_at: new Date().toISOString(),
+    })
+    return null
+  },
+
+  // Whoever a test puts in the pip_suggestions "table", unless set aside.
+  pip_suggestions: () => rowsIn('pip_suggestions').map((r) => ({ ...r })),
+  pip_suggestion_dismiss: ({ p_employee_id: who }) => {
+    db.pip_suggestions = rowsIn('pip_suggestions').filter((r) => r.employee_id !== who)
     return null
   },
 

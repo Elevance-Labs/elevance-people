@@ -35,6 +35,7 @@ import {
   averages,
   cycleLabel,
   defaultDueDate,
+  lowPeerScores,
   nextQuarter,
   peerError,
   peerState,
@@ -402,5 +403,38 @@ export function PeerResponses({
         </Typography>
       ))}
     </>
+  )
+}
+
+type ScoredRow = Parameters<typeof lowPeerScores>[0][number]
+
+/** HR: marks someone whose peer reviews in a closed cycle (`rows`) average low. */
+export function LowPeerChip({ rows, subjectId }: { rows: ScoredRow[]; subjectId: string }) {
+  const average = lowPeerScores(rows).get(subjectId)
+  if (average == null) return null
+  return <Chip size="small" color="error" variant="outlined" label={`Low · ${formatScore(average)} / 5`} />
+}
+
+/** HR: says so when someone's latest closed peer reviews were low. */
+export function LowPeerAlert({ rows }: { rows: (AssignmentWithCycle & AssignmentWithAnswers)[] }) {
+  const closed = rows.filter((r) => r.cycle?.status === 'closed')
+  const latest = closed.sort(
+    (a, b) => b.cycle!.year - a.cycle!.year || b.cycle!.quarter - a.cycle!.quarter,
+  )[0]
+  if (!latest) return null
+  const average = lowPeerScores(closed.filter((r) => r.cycle_id === latest.cycle_id)).get(latest.subject_id)
+  if (average == null) return null
+  return (
+    <Alert
+      severity="warning"
+      variant="outlined"
+      action={
+        <Button component={RouterLink} to={`/performance/cycles/${latest.cycle_id}`} color="inherit" size="small">
+          Peer reviews
+        </Button>
+      }
+    >
+      Low peer reviews in {cycleLabel(latest.cycle!)}: {formatScore(average)} / 5 on average. Only HR sees this.
+    </Alert>
   )
 }

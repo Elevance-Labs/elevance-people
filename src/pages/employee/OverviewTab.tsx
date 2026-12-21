@@ -31,7 +31,7 @@ import {
 } from '../../lib/performance'
 import { OPEN_STATUSES } from '../../lib/reimbursements'
 import { monthOf, salaryOn, totalOf } from '../../lib/salary'
-import type { Employee, LeaveBalance, OrgNode, Reimbursement, SalaryRevision } from '../../lib/types'
+import type { Employee, LeaveBalance, OrgNode, Pip, Reimbursement, SalaryRevision } from '../../lib/types'
 import type { Checklists } from './ChecklistsCard'
 import { read, useTabData, type TabProps } from './useTabData'
 import { Money } from '../../components/Money'
@@ -71,7 +71,7 @@ export default function OverviewTab({
   const { employee: me } = useAuth()
   const own = employee.id === me!.id
   const load = useCallback(async () => {
-    const [balances, pending, revisions, reviews, held, asked, claims] = await Promise.all([
+    const [balances, pending, revisions, reviews, held, asked, claims, pips] = await Promise.all([
       read<LeaveBalance[]>(supabase.rpc('leave_balances', { p_employee_id: employee.id, p_year: thisYear() })),
       read<LeaveWithType[]>(
         supabase
@@ -90,8 +90,11 @@ export default function OverviewTab({
       read<Pick<Reimbursement, 'amount'>[]>(
         supabase.from('reimbursements').select('id, amount').eq('employee_id', employee.id).in('status', OPEN_STATUSES),
       ),
+      read<Pick<Pip, 'id' | 'status' | 'end_date'>[]>(
+        supabase.from('pips').select('id, status, end_date').eq('employee_id', employee.id).in('status', ['draft', 'active']),
+      ),
     ])
-    return { balances, pending, revisions, reviews, held, requests: asked.filter(isOpenRequest), claims }
+    return { balances, pending, revisions, reviews, held, requests: asked.filter(isOpenRequest), claims, pip: pips[0] }
   }, [employee.id, own])
   const { data, error } = useTabData(load)
 
@@ -189,7 +192,7 @@ function attentionFor(
   employee: Employee,
   managerId: string | null,
   own: boolean,
-  data: { pending: LeaveWithType[]; revisions: SalaryRevision[]; reviews: ReviewWithLines[] },
+  data: { pending: LeaveWithType[]; revisions: SalaryRevision[]; reviews: ReviewWithLines[]; pip?: Pick<Pip, 'id' | 'status' | 'end_date'> },
   checklists: Checklists | null,
 ): Attention[] {
   const items: Attention[] = data.pending.map((l) => ({
@@ -235,6 +238,14 @@ function attentionFor(
         to: '/performance?tab=people',
       })
   }
+
+  if (data.pip)
+    items.push({
+      key: data.pip.id,
+      text: data.pip.status === 'draft' ? 'Performance improvement plan not started' : 'On a performance improvement plan',
+      detail: data.pip.status === 'draft' ? 'Still a draft' : `Until ${formatDate(data.pip.end_date)}`,
+      to: `/performance/pips/${data.pip.id}`,
+    })
 
   const onboarding = checklists?.onboarding
   if (onboarding?.status === 'in_progress')

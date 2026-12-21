@@ -12,6 +12,7 @@ import WorkspacePremiumOutlined from '@mui/icons-material/WorkspacePremiumOutlin
 import { PageHeader, PersonAvatar } from '../../components/common'
 import { HolidayList, LeaveStatusChip } from '../../components/Leaves'
 import { CompanyValues } from '../../components/CompanyValues'
+import { PipBanner } from '../../components/Pips'
 import { Todos } from '../../components/Todos'
 import { ScoreSummary } from '../../components/Performance'
 import { AnnouncementCard, AnnouncementsDrawer, AnnouncementsIcon } from '../../components/Announcements'
@@ -366,6 +367,7 @@ export default function Dashboard() {
       )}
       {loading && <LinearProgress sx={{ mb: 3 }} />}
 
+      <PipBanner />
       <Todos />
 
       {/* Announcements and who's off side by side; stacked on a phone. */}

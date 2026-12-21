@@ -3,8 +3,9 @@ import { leaveApprovalAs, todayIso } from './leaves'
 import { bySection } from './onboarding'
 import { signOffOf } from './offboarding'
 import { PAYROLL_START_DAY, periodLabel } from './payroll'
+import { addDays, canClose, nextCheckIn } from './pips'
 import { reimbursementActions } from './reimbursements'
-import type { Leave, Offboarding, OnboardingStatus, OnboardingTask, Payroll, Reimbursement } from './types'
+import type { Leave, Offboarding, OnboardingStatus, OnboardingTask, Payroll, Pip, PipCheckIn, PipSuggestion, Reimbursement } from './types'
 
 // The dashboard's To do list: nudges that take the viewer to where something
 // waits on them, never the work itself. Each builder takes rows already read
@@ -235,6 +236,61 @@ export function offboardingTodos(
         })
       return out
     })
+}
+
+// ------------------- performance improvement plans --------------------
+
+export type RunningPip = Pick<Pip, 'id' | 'employee_id' | 'status' | 'start_date' | 'end_date' | 'acknowledged_at'> & {
+  check_ins: Pick<PipCheckIn, 'due_date' | 'submitted_at'>[]
+}
+
+// How many days before a check-in is due its nudge begins.
+const CHECK_IN_NOTICE = 2
+
+// The viewer's own plan to acknowledge; each check-in due soon or overdue, to
+// the manager, and to HR when there is none or it is overdue; and, to HR, each
+// plan to close and each person who might need one. Never HR about themselves.
+export function pipTodos(
+  pips: RunningPip[],
+  suggestions: PipSuggestion[],
+  people: Pick<ChecklistPeople, 'nameOf' | 'managerOf'>,
+  viewer: TodoViewer,
+  today = todayIso(),
+): Todo[] {
+  const plans = pips
+    .filter((p) => p.status === 'active')
+    .flatMap((p) => {
+      const base = { area: 'performance' as const, to: `/performance/pips/${p.id}` }
+      if (p.employee_id === viewer.id)
+        return p.acknowledged_at
+          ? []
+          : [{ ...base, key: `pip-${p.id}-read`, text: 'Read and acknowledge your performance improvement plan.', action: 'Read' }]
+      const name = people.nameOf(p.employee_id)
+      const managerId = people.managerOf(p.employee_id)
+      const out: Todo[] = []
+      const next = nextCheckIn(p.check_ins)
+      if (
+        next &&
+        today >= p.start_date &&
+        today >= addDays(next.due_date, -CHECK_IN_NOTICE) &&
+        (managerId === viewer.id || (viewer.isHr && (!managerId || next.due_date < today)))
+      )
+        out.push({ ...base, key: `pip-${p.id}-check-in`, text: `Fill in ${name}’s PIP check-in.`, due: next.due_date, action: 'Check-in' })
+      if (viewer.isHr && canClose(p, today))
+        out.push({ ...base, key: `pip-${p.id}-close`, text: `Close or extend ${name}’s PIP.`, due: p.end_date, action: 'Close' })
+      return out
+    })
+  if (!viewer.isHr) return plans
+  return [
+    ...plans,
+    ...suggestions.map((s) => ({
+      key: `pip-suggested-${s.employee_id}`,
+      area: 'performance' as const,
+      text: `${s.full_name} scored ${Math.floor((Number(s.score) / 5) * 100)}% over their last two reviews. Consider a PIP.`,
+      to: '/performance?tab=pips',
+      action: 'PIPs',
+    })),
+  ]
 }
 
 // ------------------------------- payroll -------------------------------

@@ -14,7 +14,9 @@ import {
 import { useAuth } from '../../auth/AuthProvider'
 import { Loading } from '../../components/common'
 import { HrFeedback } from '../../components/HrFeedback'
-import { PeerResponses } from '../../components/PeerReviews'
+import { LowPeerAlert, LowPeerChip, PeerResponses } from '../../components/PeerReviews'
+import { PipSection } from '../../components/Pips'
+import { canPutOnPip } from '../../lib/pips'
 import { PerformanceReport, ReviewList } from '../../components/Performance'
 import { SelfReviewList } from '../../components/SelfReviews'
 import { supabase } from '../../lib/supabase'
@@ -39,7 +41,7 @@ type PeerRow = AssignmentWithCycle & AssignmentWithAnswers
 // (their draft reviews, peer reviews, feedback on them), so their own record
 // says so instead of looking empty.
 export default function PerformanceTab({ employee, managerId, nameOf }: TabProps) {
-  const { employee: me } = useAuth()
+  const { employee: me, isHr } = useAuth()
   const own = employee.id === me!.id
   const load = useCallback(async () => {
     const [reviews, selfReviews, peers, given, received] = await Promise.all([
@@ -98,6 +100,12 @@ export default function PerformanceTab({ employee, managerId, nameOf }: TabProps
           has what you can see.
         </Alert>
       )}
+      <PipSection
+        employeeId={employee.id}
+        name={employee.full_name}
+        canCreate={canPutOnPip({ id: me!.id, isHr }, employee)}
+      />
+      <LowPeerAlert rows={data.peers} />
       <PerformanceReport reviews={data.reviews} selfReviews={data.selfReviews} peers={closedPeerRatings(data.peers)} />
       <Box component="section" aria-label="Reviews">
         <Heading>Reviews</Heading>
@@ -129,7 +137,8 @@ export default function PerformanceTab({ employee, managerId, nameOf }: TabProps
                     <MuiLink component={Link} to={`/performance/cycles/${cycleId}`}>
                       {cycleLabel(cycle!)}
                     </MuiLink>{' '}
-                    · {responses.length} of {theirs.length} submitted
+                    · {responses.length} of {theirs.length} submitted{' '}
+                    <LowPeerChip rows={cycle!.status === 'closed' ? theirs : []} subjectId={employee.id} />
                   </Typography>
                   {responses.length > 0 && (
                     <PeerResponses
