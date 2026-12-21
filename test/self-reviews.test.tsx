@@ -146,7 +146,9 @@ check('it turns read-only, late, with the review now open beside it',
 await mountApp('/performance')
 check('the card then lets them read the review', await waitFor(() => !!card()?.textContent?.includes('Ready to read.')) &&
   !!button('Read', card()!) && !!button('View', card()!), card()?.textContent)
-check('…and lists the self-rating', await waitFor(() => !!section('Self-ratings')?.textContent?.includes('December 2026')))
+check('…and has the self-rating under its quarter', await waitFor(() =>
+  !!section('Your self-ratings', section('Q4 2026 feedback') ?? undefined)?.textContent?.includes('December 2026') &&
+    !!section('Your self-ratings')?.textContent?.includes('Proud of billing.')), section('By quarter')?.textContent)
 await mountApp('/performance/reviews/r-dec')
 check('the review shows their own ratings beside the manager’s',
   await waitFor(() => !!section('Code review turnaround')) &&

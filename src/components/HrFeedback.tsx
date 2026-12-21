@@ -23,12 +23,54 @@ import { ConfirmDialog, FormDialog } from './common'
 const MAX_LENGTH = 5000
 const EMPTY = { kind: 'general' as FeedbackKind, body: '' }
 
+/** One piece of feedback from HR: for the employee to acknowledge, or for HR to delete. */
+export function HrFeedbackItem({
+  feedback: f,
+  author,
+  onAcknowledge,
+  onDelete,
+}: {
+  feedback: Feedback
+  author?: string
+  onAcknowledge?: () => void
+  onDelete?: () => void
+}) {
+  return (
+    <Stack spacing={1} aria-label={f.body}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Chip size="small" label={FEEDBACK_KIND_LABELS[f.kind]} color={FEEDBACK_KIND_COLORS[f.kind]} variant="outlined" />
+        <Typography variant="caption" sx={{ color: 'text.secondary', flexGrow: 1 }}>
+          {formatDay(f.created_at)}
+          {author && ` · ${author}`}
+          {' · '}
+          {f.acknowledged_at ? `Acknowledged ${formatDay(f.acknowledged_at)}` : 'Not yet acknowledged'}
+        </Typography>
+        {onDelete && (
+          <IconButton size="small" aria-label="Delete feedback" onClick={onDelete}>
+            <DeleteOutlineIcon fontSize="small" />
+          </IconButton>
+        )}
+      </Stack>
+      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+        {f.body}
+      </Typography>
+      {onAcknowledge && !f.acknowledged_at && (
+        <Box>
+          <Button size="small" variant="contained" onClick={onAcknowledge}>
+            Acknowledge
+          </Button>
+        </Box>
+      )}
+    </Stack>
+  )
+}
+
 /**
- * Feedback from HR to one employee, newest first. `employee`: their own, to
- * read and acknowledge. `hr`: HR writing to and deleting for someone else.
- * Only HR and the employee can read it (RLS); it isn't edited once sent.
+ * HR's feedback to one employee, newest first: writing it and deleting it.
+ * Only HR and the employee can read it (RLS); it isn't edited once sent. The
+ * employee reads theirs under its quarter (QuarterlyFeedback).
  */
-export function HrFeedback({ employeeId, name, mode }: { employeeId: string; name: string; mode: 'employee' | 'hr' }) {
+export function HrFeedback({ employeeId, name }: { employeeId: string; name: string }) {
   const [items, setItems] = useState<Feedback[]>([])
   const [authors, setAuthors] = useState<Map<string, string>>(new Map())
   const [loading, setLoading] = useState(true)
@@ -77,13 +119,6 @@ export function HrFeedback({ employeeId, name, mode }: { employeeId: string; nam
     load()
   }
 
-  async function acknowledge(id: string) {
-    setError(null)
-    const { error: ackError } = await supabase.rpc('hr_feedback_acknowledge', { p_feedback_id: id })
-    if (ackError) return setError(feedbackError(ackError))
-    load()
-  }
-
   async function remove() {
     const item = deleting!
     setBusy(true)
@@ -102,18 +137,16 @@ export function HrFeedback({ employeeId, name, mode }: { employeeId: string; nam
         <Typography variant="h6" component="h2" sx={{ flexGrow: 1 }}>
           Feedback from HR
         </Typography>
-        {mode === 'hr' && (
-          <Button
-            startIcon={<AddIcon />}
-            onClick={() => {
-              setForm(EMPTY)
-              setFormError(null)
-              setWriting(true)
-            }}
-          >
-            Write feedback
-          </Button>
-        )}
+        <Button
+          startIcon={<AddIcon />}
+          onClick={() => {
+            setForm(EMPTY)
+            setFormError(null)
+            setWriting(true)
+          }}
+        >
+          Write feedback
+        </Button>
       </Stack>
       {error && (
         <Alert severity="error" sx={{ mb: 1.5 }} onClose={() => setError(null)}>
@@ -122,39 +155,20 @@ export function HrFeedback({ employeeId, name, mode }: { employeeId: string; nam
       )}
       <Paper variant="outlined">
         {items.map((f, i) => (
-          <Box key={f.id} aria-label={f.body}>
+          <Box key={f.id}>
             {i > 0 && <Divider />}
-            <Stack spacing={1} sx={{ p: 2 }}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                <Chip size="small" label={FEEDBACK_KIND_LABELS[f.kind]} color={FEEDBACK_KIND_COLORS[f.kind]} variant="outlined" />
-                <Typography variant="caption" sx={{ color: 'text.secondary', flexGrow: 1 }}>
-                  {formatDay(f.created_at)}
-                  {f.author_id && authors.get(f.author_id) && ` · ${authors.get(f.author_id)}`}
-                  {' · '}
-                  {f.acknowledged_at ? `Acknowledged ${formatDay(f.acknowledged_at)}` : 'Not yet acknowledged'}
-                </Typography>
-                {mode === 'hr' && (
-                  <IconButton size="small" aria-label="Delete feedback" onClick={() => setDeleting(f)}>
-                    <DeleteOutlineIcon fontSize="small" />
-                  </IconButton>
-                )}
-              </Stack>
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                {f.body}
-              </Typography>
-              {mode === 'employee' && !f.acknowledged_at && (
-                <Box>
-                  <Button size="small" variant="contained" onClick={() => acknowledge(f.id)}>
-                    Acknowledge
-                  </Button>
-                </Box>
-              )}
-            </Stack>
+            <Box sx={{ p: 2 }}>
+              <HrFeedbackItem
+                feedback={f}
+                author={f.author_id ? authors.get(f.author_id) : undefined}
+                onDelete={() => setDeleting(f)}
+              />
+            </Box>
           </Box>
         ))}
         {!loading && !items.length && (
           <Typography variant="body2" sx={{ p: 3, textAlign: 'center', color: 'text.secondary' }}>
-            {mode === 'hr' ? `No feedback sent to ${firstName} yet.` : 'No feedback from HR yet.'}
+            No feedback sent to {firstName} yet.
           </Typography>
         )}
       </Paper>

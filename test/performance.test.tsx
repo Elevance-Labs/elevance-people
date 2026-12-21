@@ -15,6 +15,7 @@ freezeToday('2026-06-05')
 const { mountApp, location } = await import('./app')
 const { reset, signInAs, captured, failNext, table, PEOPLE } = await import('./mockSupabase')
 const perf = await import('../src/lib/performance')
+const quarters = await import('../src/lib/performanceQuarters')
 
 const { check, done } = reporter()
 
@@ -54,6 +55,30 @@ check('where a review stands, before and after its due date',
   perf.reviewState({ status: 'draft', due_date: '2026-06-10', late: false }, '2026-06-11') === 'draft_overdue' &&
   perf.reviewState({ status: 'submitted', due_date: '2026-06-10', late: true }, '2026-06-01') === 'submitted_late')
 
+// Quarters: a month's review belongs to the month's quarter; the trend fills the months between.
+const kpi = (rating: number) => [{ rating, weight: null }] as never
+const month = (period: string, rating: number, status = 'submitted') => ({ period, status, kpis: kpi(rating) }) as never
+const peers = (ratings: number[]) => ratings.map((rating) => ({ year: 2026, quarter: 4, answers: [{ rating }] }))
+const sources = {
+  reviews: [month('2026-12-01', 5), month('2026-10-01', 4), month('2026-09-01', 2), month('2026-11-01', 1, 'draft')],
+  selfReviews: [month('2026-12-01', 3)], peers: peers([4, 5]),
+}
+check('the trend by month leaves a month without a score blank, and drafts out',
+  JSON.stringify(quarters.scoreTrend(sources, 'month').map((p) => [p.period.slice(0, 7), p.manager, p.self, p.peers])) ===
+    JSON.stringify([['2026-09', 2, null, null], ['2026-10', 4, null, null], ['2026-11', null, null, null], ['2026-12', 5, 3, null]]),
+  JSON.stringify(quarters.scoreTrend(sources, 'month')))
+check('…and by quarter averages its months, December counting for Q4',
+  JSON.stringify(quarters.scoreTrend(sources, 'quarter').map((p) => [p.period, p.manager, p.self, p.peers])) ===
+    JSON.stringify([['2026-07-01', 2, null, null], ['2026-10-01', 4.5, 3, 4.5]]),
+  JSON.stringify(quarters.scoreTrend(sources, 'quarter')))
+check('one peer’s rating alone is never shown', quarters.scoreTrend({ ...sources, peers: peers([4]) }, 'quarter').every((p) => p.peers === null))
+check('the trend by month goes back a year at most',
+  quarters.scoreTrend({ ...sources, reviews: [month('2024-01-01', 3), month('2026-12-01', 5)] }, 'month').length === 12)
+const cycleRow = (status: string, submitted_at: string | null) =>
+  ({ submitted_at, cycle: { year: 2026, quarter: 4, status }, answers: [{ rating: 4 }] }) as never
+check('HR’s trend counts peer reviews only once submitted and the quarter’s closed',
+  quarters.closedPeerRatings([cycleRow('closed', 'x'), cycleRow('closed', null), cycleRow('open', 'x')]).length === 1)
+
 // ============================== an employee's own reviews ==============================
 reset()
 signInAs(PEOPLE.member)
@@ -68,19 +93,47 @@ const mine = captured.selects.find((s) => s.table === 'performance_reviews' && s
 check('…reading only their submitted reviews, with their lines',
   JSON.stringify(mine?.filters) === JSON.stringify([['employee_id', 'eq', 'e-sara'], ['status', 'eq', 'submitted']]),
   JSON.stringify(mine))
-check('the latest month leads: overall by weight, its change, expectations met and the goal',
-  text().includes('Overall, April 2026') && text().includes('2.4 / 5') && text().includes('−1.0 on March 2026') &&
-  text().includes('50%') && text().includes('1 of 2 in April 2026') && text().includes('Goal, Q2 2026') &&
-  text().includes('6 / 10') && text().includes('Ship the onboarding flow'), text())
-check('the overall score is charted by month', !!section('Overall score')?.querySelector('svg[role="img"]') &&
-  section('Overall score')!.querySelectorAll('g[role="button"]').length === 2)
-const byMonth = section('By month')
-check('…and every rating is tabulated month by month',
-  !!byMonth && [...byMonth.querySelectorAll('tbody tr')].map((r) => r.textContent).join('|') ===
-    'Overall3.42.4|Code review turnaround43|Escaped defects32|Joins standup|Updates tickets daily|Goal progress—6/10',
-  [...(byMonth?.querySelectorAll('tbody tr') ?? [])].map((r) => r.textContent).join('|'))
-check('…with not-met expectations shown as such',
-  !!byMonth?.querySelector('[aria-label="Not met"]') && byMonth.querySelectorAll('[aria-label="Met"]').length === 3)
+const quarter = (q: string) => section(`${q} feedback`)
+const quarterHeads = () => [...section('By quarter')!.querySelectorAll('button[aria-expanded]')].map((b) => b.textContent)
+check('their feedback is by quarter, newest first, each with its goal and scores',
+  quarterHeads().join('|') === 'Q2 2026To acknowledgeGoal: Ship the onboarding flow · 6 / 10Manager2.4Self—Peers—Expectations50%|' +
+    'Q1 2026No goal setManager3.4Self—Peers4.0Expectations100%', quarterHeads().join('|'))
+check('…the latest one open, the rest closed', !!quarter('Q2 2026') && !quarter('Q1 2026'))
+check('a quarter has every kind of feedback: manager, self, peers, HR and to the manager',
+  [...quarter('Q2 2026')!.querySelectorAll('section[aria-label]')].map((x) => x.getAttribute('aria-label')).join() ===
+    'From your manager,By month,Your self-ratings,From your peers,From HR,To your manager',
+  [...quarter('Q2 2026')!.querySelectorAll('section[aria-label]')].map((x) => x.getAttribute('aria-label')).join())
+const fromManager = () => section('From your manager')!.textContent!
+check('…what the manager wrote, with the month’s score, expectations and goal progress',
+  fromManager().includes('April 2026') && fromManager().includes('Not yet acknowledged') && fromManager().includes('2.4 / 5') &&
+    fromManager().includes('Slower month.') && fromManager().includes('Ask for help sooner.') &&
+    fromManager().includes('1 of 2 expectations met · Goal progress 6 / 10'), fromManager())
+check('…and says why a kind has none',
+  section('Your self-ratings')!.textContent!.includes('Self-ratings start with December 2026.') &&
+    section('From your peers')!.textContent!.includes('once they close with at least 2 responses') &&
+    section('To your manager')!.textContent!.includes('You gave none for this quarter.'))
+const ratings = () => [...section('By month')!.querySelectorAll('tbody tr')].map((r) => r.textContent).join('|')
+check('…and every rating of the quarter’s months', ratings() ===
+  'Overall2.4|Code review turnaround3|Escaped defects2|Joins standup|Updates tickets daily|Goal progress6/10' &&
+  !!section('By month')!.querySelector('[aria-label="Not met"]') && section('By month')!.querySelectorAll('[aria-label="Met"]').length === 1,
+  ratings())
+await click(button('Q2 2026'))
+await waitFor(() => !quarter('Q2 2026'))
+await click(button('Q1 2026'))
+check('another quarter opens, with what they told their manager then',
+  await waitFor(() => !!quarter('Q1 2026')) && fromManager().includes('Strong start.') && fromManager().includes('Set the Q2 2026 goal') &&
+    section('To your manager')!.textContent!.includes('February 2026on Amna Khan4.0 / 5Clear priorities every sprint.'),
+  quarter('Q1 2026')?.textContent)
+await click(button('Q2 2026'))
+await waitFor(() => !!quarter('Q2 2026'))
+
+const trend = () => section('Performance over time')!
+const points = () => [...trend().querySelectorAll('g[role="button"]')].map((g) => g.getAttribute('aria-label')).join('|')
+check('their scores are charted by month', !!trend().querySelector('svg[role="img"]') &&
+  points() === 'March 2026: Manager 3.4 out of 5|April 2026: Manager 2.4 out of 5', points())
+await click(button('Quarters', trend()))
+check('…or by quarter, with their peers’ ratings',
+  points() === 'Q1 2026: Manager 3.4 out of 5, Peers 4.0 out of 5|Q2 2026: Manager 2.4 out of 5', points())
 check('an unacknowledged review is called out', text().includes('A review is waiting for you to read and acknowledge.'))
 
 await click([...document.querySelectorAll('main a')].find((a) => a.textContent?.startsWith('April 2026')))
@@ -225,6 +278,13 @@ await choose('Month reviewed', 'April 2026')
 check('another month can be picked', rpcArgs('performance_due').at(-1) === JSON.stringify({ p_period: '2026-04-01' }) &&
   row('Sara Iqbal')!.textContent!.includes('Submitted late'), row('Sara Iqbal')?.textContent)
 await click(row('Sara Iqbal'))
+const chart = () => section('Performance over time')
+check('HR sees the same trend, peers included',
+  await waitFor(() => !!chart()) && await (async () => {
+    await click(button('Quarters', chart()!))
+    return [...chart()!.querySelectorAll('g[role="button"]')].map((g) => g.getAttribute('aria-label')).join('|') ===
+      'Q1 2026: Manager 3.4 out of 5, Peers 4.0 out of 5|Q2 2026: Manager 2.4 out of 5'
+  })(), chart()?.textContent)
 check('a person opens to their performance', location.pathname === '/performance/people/e-sara' &&
   await waitFor(() => text().includes('Overall, April 2026')) && text().includes('Software Engineer'), location.pathname)
 
@@ -232,6 +292,19 @@ await mountApp('/performance/reviews/r-apr')
 check('HR reads a submitted review but can neither change nor reopen it',
   await waitFor(() => text().includes('Submitted by Amna Khan')) && !button('Reopen') && !button('Save draft') &&
     !button('Submit review') && !button('Acknowledge'))
+
+// A manager who isn't HR: RLS would give them back a peer form they wrote
+// themselves, so the page must not take it for the peers' rating.
+reset()
+table('org_chart_nodes').find((n) => n.employee_id === 'e-sara')!.manager_id = 'e-omar'
+table('org_chart_nodes').push({ employee_id: 'e-omar', manager_id: null })
+table('employees').find((e) => e.id === 'e-omar')!.status = 'active'
+signInAs(PEOPLE.leaver)
+await mountApp('/performance/people/e-sara')
+check('their manager sees the trend, without asking for what peers wrote',
+  await waitFor(() => !!section('Performance over time')) && !captured.reads.includes('peer_review_answers') &&
+    !captured.selects.some((s) => s.table === 'peer_review_assignments' && s.filters.some(([c]) => c === 'subject_id')) &&
+    !captured.rpcs.some((r) => r.name === 'my_peer_feedback'), text().slice(0, 300))
 
 // ============================== private notes ==============================
 const notes = () => section('Private notes')
@@ -317,16 +390,17 @@ check('…asking only for their own, not yet acknowledged',
   JSON.stringify(feedbackRead))
 
 await mountApp('/performance')
-check('the employee reads HR’s feedback on their own page, with its label, author and date',
-  await waitFor(() => !!feedback()?.textContent?.includes('Thanks for covering the release.')) &&
-    feedback()!.textContent!.includes('Appreciation') && feedback()!.textContent!.includes('Bilal Ahmed') &&
-    feedback()!.textContent!.includes('Not yet acknowledged'), feedback()?.textContent)
+const fromHr = () => section('From HR')
+check('the employee reads HR’s feedback under its quarter, with its label, author and date',
+  await waitFor(() => !!fromHr()?.textContent?.includes('Thanks for covering the release.')) &&
+    fromHr()!.textContent!.includes('Appreciation') && fromHr()!.textContent!.includes('Bilal Ahmed') &&
+    fromHr()!.textContent!.includes('Not yet acknowledged'), fromHr()?.textContent)
 check('…but can’t write or delete any', !button('Write feedback') && !button('Delete feedback'))
-await click(button('Acknowledge', feedback()!))
+await click(button('Acknowledge', fromHr()!))
 check('acknowledging goes through hr_feedback_acknowledge',
   rpcArgs('hr_feedback_acknowledge').join() === JSON.stringify({ p_feedback_id: 'f-1' }), rpcArgs('hr_feedback_acknowledge').join())
-check('…and then says so', await waitFor(() => feedback()!.textContent!.includes('Acknowledged')) &&
-  !button('Acknowledge', feedback()!))
+check('…and then says so', await waitFor(() => fromHr()!.textContent!.includes('Acknowledged')) &&
+  !button('Acknowledge', fromHr()!))
 
 reset()
 signInAs(PEOPLE.hr)

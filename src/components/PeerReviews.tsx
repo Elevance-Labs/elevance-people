@@ -28,7 +28,6 @@ import { todayIso } from '../lib/leaves'
 import { formatScore } from '../lib/performance'
 import {
   ASSIGNMENT_WITH_CYCLE,
-  MIN_RESPONSES,
   PEER_CYCLE_STATUS_COLORS,
   PEER_CYCLE_STATUS_LABELS,
   PEER_STATE_COLORS,
@@ -307,81 +306,52 @@ export function PeerCycles() {
 }
 
 /**
- * What colleagues wrote about the signed-in person in closed quarters, as
- * my_peer_feedback gives it: no names, shuffled, only with enough responses.
+ * What colleagues wrote about the signed-in person in one closed quarter, as
+ * my_peer_feedback gives it (no names, shuffled, only with enough responses):
+ * the average and comments per question, then their own words.
  */
-export function MyPeerFeedback() {
-  const [responses, setResponses] = useState<Response[]>([])
-
-  useEffect(() => {
-    supabase.rpc('my_peer_feedback').then(({ data }) => setResponses((data ?? []) as Response[]))
-  }, [])
-
-  if (!responses.length) return null
-  const cycles = [...new Map(responses.map((r) => [r.cycle_id, r])).values()]
-
+export function PeerFeedbackSummary({ responses }: { responses: Response[] }) {
+  const prompts = [...responses[0].answers].sort((a, b) => a.sort_order - b.sort_order).map((a) => a.prompt)
   return (
-    <Box component="section" aria-label="Peer feedback">
-      <Typography variant="h6" component="h2" sx={{ mb: 0.5 }}>
-        Peer feedback
-      </Typography>
-      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1.5 }}>
-        What colleagues wrote about you, without their names. A quarter shows once it closes with at least{' '}
-        {MIN_RESPONSES} responses.
-      </Typography>
-      <Stack spacing={2}>
-        {cycles.map((c) => {
-          const theirs = responses.filter((r) => r.cycle_id === c.cycle_id)
-          const prompts = [...theirs[0].answers].sort((a, b) => a.sort_order - b.sort_order).map((a) => a.prompt)
-          return (
-            <Paper key={c.cycle_id} variant="outlined" component="section" aria-label={cycleLabel(c)} sx={{ p: { xs: 2, sm: 3 } }}>
-              <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
-                {cycleLabel(c)} · {theirs.length} responses
+    <Stack spacing={1.5}>
+      {prompts.map((prompt) => {
+        const answers = responses.flatMap((r) => r.answers.find((a) => a.prompt === prompt) ?? [])
+        const average = answers.reduce((s, a) => s + a.rating, 0) / answers.length
+        return (
+          <Box key={prompt}>
+            <Stack direction="row" spacing={2}>
+              <Typography variant="body2" sx={{ flexGrow: 1, fontWeight: 500 }}>
+                {prompt}
               </Typography>
-              <Stack spacing={1.5} sx={{ mt: 1.5 }}>
-                {prompts.map((prompt) => {
-                  const answers = theirs.map((r) => r.answers.find((a) => a.prompt === prompt)!).filter(Boolean)
-                  const average = answers.reduce((s, a) => s + a.rating, 0) / answers.length
-                  return (
-                    <Box key={prompt}>
-                      <Stack direction="row" spacing={2}>
-                        <Typography variant="body2" sx={{ flexGrow: 1, fontWeight: 500 }}>
-                          {prompt}
-                        </Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                          {formatScore(average)} / 5
-                        </Typography>
-                      </Stack>
-                      {answers
-                        .filter((a) => a.comment)
-                        .map((a, i) => (
-                          <Typography key={i} variant="body2" sx={{ color: 'text.secondary', pl: 2 }}>
-                            “{a.comment}”
-                          </Typography>
-                        ))}
-                    </Box>
-                  )
-                })}
-                {theirs.some((r) => r.open_feedback) && (
-                  <Box>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      In their words
-                    </Typography>
-                    {theirs
-                      .filter((r) => r.open_feedback)
-                      .map((r) => (
-                        <Typography key={r.response} variant="body2" sx={{ color: 'text.secondary', pl: 2, whiteSpace: 'pre-wrap' }}>
-                          “{r.open_feedback}”
-                        </Typography>
-                      ))}
-                  </Box>
-                )}
-              </Stack>
-            </Paper>
-          )
-        })}
-      </Stack>
-    </Box>
+              <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                {formatScore(average)} / 5
+              </Typography>
+            </Stack>
+            {answers
+              .filter((a) => a.comment)
+              .map((a, i) => (
+                <Typography key={i} variant="body2" sx={{ color: 'text.secondary', pl: 2 }}>
+                  “{a.comment}”
+                </Typography>
+              ))}
+          </Box>
+        )
+      })}
+      {responses.some((r) => r.open_feedback) && (
+        <Box>
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            In their words
+          </Typography>
+          {responses
+            .filter((r) => r.open_feedback)
+            .map((r) => (
+              <Typography key={r.response} variant="body2" sx={{ color: 'text.secondary', pl: 2, whiteSpace: 'pre-wrap' }}>
+                “{r.open_feedback}”
+              </Typography>
+            ))}
+        </Box>
+      )}
+    </Stack>
   )
 }
 

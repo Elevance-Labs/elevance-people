@@ -27,20 +27,25 @@ import {
   REVIEW_WITH_LINES,
   currentCycle,
   dueCountdown,
+  feedbackError,
   longDate,
   monthLabel,
   recentCycles,
   reviewError,
   reviewState,
+  sortLines,
   type ReviewWithLines,
 } from '../../lib/performance'
-import type { ReviewDue } from '../../lib/types'
+import { FEEDBACK_WITH_ANSWERS, type FeedbackWithAnswers } from '../../lib/managerFeedback'
+import type { FeedbackSources } from '../../lib/performanceQuarters'
+import type { DirectoryEntry, HrFeedback, MyPeerFeedback, ReviewDue } from '../../lib/types'
 import { PageHeader, PersonAvatar } from '../../components/common'
-import { PerformanceReport, ReviewList, ReviewStateChip } from '../../components/Performance'
-import { HrFeedback } from '../../components/HrFeedback'
-import { MyPeerFeedback, PeerCycles, PeerReviewList } from '../../components/PeerReviews'
+import { ReviewStateChip } from '../../components/Performance'
+import { PerformanceTrend } from '../../components/PerformanceTrend'
+import { QuarterlyFeedback } from '../../components/QuarterlyFeedback'
+import { PeerCycles, PeerReviewList } from '../../components/PeerReviews'
 import { ManagerFeedbackAdmin, MyOneOnOne } from '../../components/ManagerFeedback'
-import { EarlierSelfReviews, SelfReviewChip, SelfReviewList } from '../../components/SelfReviews'
+import { EarlierSelfReviews, SelfReviewChip } from '../../components/SelfReviews'
 import { SELF_REVIEW_WITH_LINES, hasSelfReview, selfReviewState, type SelfReviewWithLines } from '../../lib/selfReviews'
 
 // One page for the module; each tab shows to whoever it concerns. The tab
@@ -97,41 +102,65 @@ export default function Performance() {
   )
 }
 
-// The signed-in person's own submitted reviews: the report, then the list.
+type Mine = FeedbackSources & { names: Map<string, string> }
+
+// The signed-in person's own performance: what waits on them, their scores
+// over time, then everything written about and by them, quarter by quarter.
 function MyPerformance() {
   const { employee } = useAuth()
   const me = employee!.id
-  const [reviews, setReviews] = useState<ReviewWithLines[]>([])
-  const [selfReviews, setSelfReviews] = useState<SelfReviewWithLines[]>([])
-  const [loading, setLoading] = useState(true)
+  const [data, setData] = useState<Mine | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    // Only submitted ones reach an employee (RLS); HR could read more, so ask for those alone.
-    supabase
-      .from('performance_reviews')
-      .select(REVIEW_WITH_LINES)
-      .eq('employee_id', me)
-      .eq('status', 'submitted')
-      .then(({ data, error: loadError }) => {
-        if (loadError) setError(loadError.message)
-        else setReviews(data as unknown as ReviewWithLines[])
-        setLoading(false)
-      })
-    supabase
-      .from('self_reviews')
-      .select(SELF_REVIEW_WITH_LINES)
-      .eq('employee_id', me)
-      .eq('status', 'submitted')
-      .then(({ data }) => setSelfReviews((data ?? []) as unknown as SelfReviewWithLines[]))
+  const load = useCallback(async () => {
+    const [reviews, selfReviews, peers, hr, toManager] = await Promise.all([
+      // Only submitted ones reach an employee (RLS); HR could read more, so ask for those alone.
+      supabase.from('performance_reviews').select(REVIEW_WITH_LINES).eq('employee_id', me).eq('status', 'submitted'),
+      supabase.from('self_reviews').select(SELF_REVIEW_WITH_LINES).eq('employee_id', me).eq('status', 'submitted'),
+      supabase.rpc('my_peer_feedback'),
+      supabase.from('hr_feedback').select('*').eq('employee_id', me),
+      supabase.from('manager_feedback').select(FEEDBACK_WITH_ANSWERS).eq('employee_id', me),
+    ])
+    const failure = reviews.error ?? selfReviews.error ?? peers.error ?? hr.error ?? toManager.error
+    if (failure) return setError(failure.message)
+    const hrRows = hr.data as HrFeedback[]
+    const forms = toManager.data as unknown as FeedbackWithAnswers[]
+    const ids = [...new Set([...hrRows.map((f) => f.author_id), ...forms.map((f) => f.manager_id)])].filter((x) => x != null)
+    const { data: people } = ids.length
+      ? await supabase.from('employee_directory').select('id, full_name').in('id', ids)
+      : { data: [] }
+    setData({
+      reviews: (reviews.data as unknown as ReviewWithLines[]).map(sortLines),
+      selfReviews: selfReviews.data as unknown as SelfReviewWithLines[],
+      peers: (peers.data ?? []) as MyPeerFeedback[],
+      hr: hrRows,
+      toManager: forms,
+      names: new Map(((people ?? []) as Pick<DirectoryEntry, 'id' | 'full_name'>[]).map((p) => [p.id, p.full_name])),
+    })
   }, [me])
 
-  if (loading) return <LinearProgress />
-  if (error) return <Alert severity="error">{error}</Alert>
+  useEffect(() => {
+    load()
+  }, [load])
 
-  const unread = reviews.filter((r) => !r.acknowledged_at).length
+  async function acknowledgeHr(id: string) {
+    setError(null)
+    const { error: ackError } = await supabase.rpc('hr_feedback_acknowledge', { p_feedback_id: id })
+    if (ackError) return setError(feedbackError(ackError))
+    load()
+  }
+
+  if (!data) return error ? <Alert severity="error">{error}</Alert> : <LinearProgress />
+
+  const { names, ...sources } = data
+  const unread = data.reviews.filter((r) => !r.acknowledged_at).length
   return (
     <Stack spacing={3}>
+      {error && (
+        <Alert severity="error" onClose={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
       {unread > 0 && (
         <Alert severity="info">
           {unread === 1 ? 'A review is' : `${unread} reviews are`} waiting for you to read and acknowledge.
@@ -139,23 +168,8 @@ function MyPerformance() {
       )}
       <MyOneOnOne />
       <EarlierSelfReviews />
-      <PerformanceReport reviews={reviews} />
-      <HrFeedback employeeId={me} name={employee!.full_name} mode="employee" />
-      <MyPeerFeedback />
-      <Box component="section">
-        <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
-          Reviews
-        </Typography>
-        <ReviewList reviews={reviews} empty="No reviews yet." />
-      </Box>
-      {selfReviews.length > 0 && (
-        <Box component="section" aria-label="Self-ratings">
-          <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
-            Self-ratings
-          </Typography>
-          <SelfReviewList selfReviews={selfReviews} empty="" />
-        </Box>
-      )}
+      <PerformanceTrend reviews={data.reviews} selfReviews={data.selfReviews} peers={data.peers} />
+      <QuarterlyFeedback {...sources} nameOf={(id) => (id ? names.get(id) : undefined)} onAcknowledgeHr={acknowledgeHr} />
     </Stack>
   )
 }

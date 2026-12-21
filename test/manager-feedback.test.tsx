@@ -98,7 +98,7 @@ check('…and the dashboard stops reminding them', await waitFor(() => text().in
 reset()
 signInAs(PEOPLE.hr) // Bilal: HR, with no manager of his own
 await mountApp('/performance')
-check('someone without a manager owes none', await waitFor(() => text().includes('Reviews')) && !card())
+check('someone without a manager owes none', await waitFor(() => !!section('By quarter')) && !card())
 
 await mountApp('/performance?tab=manager')
 check('HR has a Manager feedback tab', tabLabels().endsWith('Manager feedback'), tabLabels())

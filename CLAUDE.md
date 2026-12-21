@@ -237,8 +237,9 @@ behaviour).
   notice / left / terminated with none offers the offboarding.
 - `/org-chart` — everyone. Reads `employee_directory`; HR can place, move and
   remove people.
-- `/performance` — everyone; tabs in `?tab=`: *Me* (own submitted reviews as
-  a report, HR feedback, anonymised peer feedback), *My team* (managers:
+- `/performance` — everyone; tabs in `?tab=`: *Me* (own scores over time,
+  then a quarter at a time: reviews, self-ratings, anonymised peer feedback,
+  HR feedback, own feedback on the manager), *My team* (managers:
   reports' reviews for a month, `?month=`, start one), *Peer reviews*
   (anyone asked for one: their forms), *People* (HR: everyone due a review),
   *Peer cycles* (HR: each quarter's peer reviews, set one up), *Manager
@@ -251,7 +252,7 @@ behaviour).
   read-only otherwise (submit asks to confirm); acknowledge (the employee).
   `/performance/people/:id` — HR and managers: one person's report and reviews,
   plus private notes for their current manager and (HR, not their own) HR
-  feedback. The *Me* tab also shows the employee's HR feedback.
+  feedback. HR's trend there includes peers' ratings; a manager's doesn't.
   `/performance/self/:id` — everyone (RLS decides): one self-rating, editable
   by its author until submitted. The review page shows it beside the review
   once both are in.
@@ -366,6 +367,10 @@ behaviour).
   client mirrors of the goal rule (`review_goal_quarter`, what a draft rates
   and sets), the submit checks and the due date, the weighted overall score,
   the score summary across reviews (dashboard), review states and error messages.
+- `performanceQuarters.ts` — feedback grouped by quarter (by the month
+  reviewed; HR's by the day sent), the score trend by month or quarter,
+  whose scores it has and their colours, peers' ratings only from closed
+  cycles with enough responses.
 - `selfReviews.ts` — self-rating select, the first month that has one (mirror
   of `self_review_first_period`), submit checks, states and error messages.
 - `peerReviews.ts` — peer review selects, quarters and labels, a form's
@@ -404,9 +409,13 @@ behaviour).
   cards, one person's leaves table, holiday list, and the apply / record / change-dates dialog (reads
   the year's holidays for its count).
 - `components/Performance.tsx` — review state chip, the performance report
-  (stat tiles, overall-score chart, month-by-month table) and review list;
-  shared by the Me tab, the person page and the employee record; the score
-  summary (dashboard).
+  (stat tiles, trend, month-by-month table) and review list, shared by the
+  person page and the employee record; the ratings table (also in a quarter);
+  the score summary (dashboard).
+- `components/PerformanceTrend.tsx` — the scores-over-time chart (manager,
+  self, and by quarter peers), on the Me tab and in the report.
+- `components/QuarterlyFeedback.tsx` — the Me tab's feedback by quarter,
+  every kind under each.
 - `components/ReviewLines.tsx` — the KPI, expectation and goal progress
   inputs shared by the review and the self-rating, with the other side's
   rating beside each once both are in.
@@ -415,9 +424,9 @@ behaviour).
 - `components/PrivateNotes.tsx` — a manager's one private note about a report
   (a text block, saved on blur or Save); on the review form and the person
   page, for the current manager only.
-- `components/HrFeedback.tsx` — feedback from HR to one employee: their
-  own to read and acknowledge (Me tab), or HR writing and deleting it
-  (person page, employee record).
+- `components/HrFeedback.tsx` — feedback from HR: one item (acknowledged by
+  the employee on the Me tab), and HR's list for one person, to write and
+  delete (person page, employee record).
 - `components/Money.tsx` — `Money` (an amount, blurred while hidden) and
   `MoneyToggle` (the header's eye and the blur styles); the choice is in
   `components/useMoneyHidden.ts`, kept per browser.

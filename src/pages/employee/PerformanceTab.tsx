@@ -26,6 +26,7 @@ import {
   type AssignmentWithAnswers,
   type AssignmentWithCycle,
 } from '../../lib/peerReviews'
+import { closedPeerRatings } from '../../lib/performanceQuarters'
 import { SELF_REVIEW_WITH_LINES, type SelfReviewWithLines } from '../../lib/selfReviews'
 import type { PeerReviewQuestion } from '../../lib/types'
 import { read, useTabData, type TabProps } from './useTabData'
@@ -97,7 +98,7 @@ export default function PerformanceTab({ employee, managerId, nameOf }: TabProps
           has what you can see.
         </Alert>
       )}
-      <PerformanceReport reviews={data.reviews} />
+      <PerformanceReport reviews={data.reviews} selfReviews={data.selfReviews} peers={closedPeerRatings(data.peers)} />
       <Box component="section" aria-label="Reviews">
         <Heading>Reviews</Heading>
         <ReviewList reviews={data.reviews} empty="No reviews yet." />
@@ -113,7 +114,7 @@ export default function PerformanceTab({ employee, managerId, nameOf }: TabProps
           }
         />
       </Box>
-      {!own && <HrFeedback employeeId={employee.id} name={employee.full_name} mode="hr" />}
+      {!own && <HrFeedback employeeId={employee.id} name={employee.full_name} />}
 
       {!own && (
         <Box component="section" aria-label="Peer reviews">

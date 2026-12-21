@@ -32,13 +32,16 @@ async function openPicker(label: string, root: ParentNode = document) {
 reset()
 signInAs(PEOPLE.member) // Sara: reviewed by Amna and Bilal in Q1, reviews nobody
 await mountApp('/performance')
-const peer = () => section('Peer feedback')
+await click(button('Q2 2026')) // open first; the peers wrote in Q1
+await waitFor(() => !section('Q2 2026 feedback'))
+await click(button('Q1 2026'))
+const peer = () => section('From your peers')
 check('someone asked for no peer reviews gets no Peer reviews tab', !tabLabels(), tabLabels())
 check('the employee reads what colleagues wrote, through my_peer_feedback only',
   await waitFor(() => !!peer()) && captured.rpcs.some((r) => r.name === 'my_peer_feedback') &&
     !captured.reads.includes('peer_review_answers'), captured.reads.join())
 check('…each question with its average, and the comments',
-  peer()!.textContent!.includes('Q1 2026 · 2 responses') &&
+  !!section('Q1 2026 feedback') && peer()!.textContent!.includes('2 responses') &&
     peer()!.textContent!.includes('Collaborates well and is easy to work with.3.5 / 5') &&
     peer()!.textContent!.includes('Communicates clearly and keeps others informed.4.5 / 5') &&
     peer()!.textContent!.includes('“Great pairing”') && peer()!.textContent!.includes('“Clear standups”') &&
