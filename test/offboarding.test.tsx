@@ -164,6 +164,8 @@ check('with a task left, there is nothing to sign', !text().includes('waiting fo
 const card = () =>
   [...document.querySelectorAll<HTMLElement>('main .MuiPaper-root')].find(
     (p) => p.querySelector('.MuiTypography-subtitle1')?.textContent === 'Onboarding and offboarding') ?? null
+// The card is on the Overview tab, the form on Details.
+const openTab = (label: string) => click([...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === label))
 const cancelSaras = () => Object.assign(table('offboardings').find((o) => o.id === 'off-sara')!,
   { status: 'cancelled', cancel_reason: 'Stayed on.' })
 
@@ -173,6 +175,7 @@ await mountApp('/employees/e-sara')
 check('the record links to the offboarding in progress, with no start',
   await waitFor(() => card()?.textContent?.includes('In progress')) &&
   !!card()?.querySelector('a[href*="/hr/offboarding/off-sara"]') && !button('Start offboarding'), card()?.textContent)
+await openTab('Details')
 await choose('Status', 'Notice period')
 check('with one already in progress, notice starts no other', !field('Status')?.textContent?.includes('Saving starts'),
   field('Status')?.textContent)
@@ -184,11 +187,13 @@ check('…and setting them left offers none', !dialog(), dialog()?.textContent)
 reset()
 signInAs(PEOPLE.hr)
 cancelSaras()
-await mountApp('/employees/e-sara')
+await mountApp('/employees/e-sara?tab=details')
 await choose('Status', 'Notice period')
 check('putting someone on notice says it starts their offboarding',
   field('Status')?.textContent?.includes('Saving starts their offboarding'), field('Status')?.textContent)
 await click(button('Save changes'))
+await waitFor(() => text().includes('Changes saved'))
+await openTab('Overview')
 check('…which it does, so nothing is offered',
   await waitFor(() => card()?.textContent?.includes('In progress')) && !dialog() && !rpcArgs('offboarding_start').length,
   card()?.textContent)
@@ -199,6 +204,7 @@ cancelSaras()
 await mountApp('/employees/e-sara')
 check('a cancelled offboarding is shown, and someone working is not offered one',
   await waitFor(() => card()?.textContent?.includes('Cancelled')) && !button('Start offboarding'), card()?.textContent)
+await openTab('Details')
 await choose('Status', 'Left')
 await click(button('Save changes'))
 check('setting someone left with no offboarding offers to start one',
@@ -206,6 +212,8 @@ check('setting someone left with no offboarding offers to start one',
 check('…saying HR sets the reason and last day, with no date of separation',
   !!dialog()?.textContent?.includes('HR then sets the reason and last working day'))
 await click(button('Not now'))
+await waitFor(() => !dialog())
+await openTab('Overview')
 check('“Not now” starts nothing, and the record still offers it',
   await waitFor(() => !dialog()) && !rpcArgs('offboarding_start').length && !!button('Start offboarding', card()!))
 await click(button('Start offboarding', card()!))
@@ -217,6 +225,7 @@ check('…and the record links to the new one', await waitFor(() => card()?.text
   !!card()?.querySelector(`a[href*="/hr/offboarding/${started?.id}"]`) && !button('Start offboarding', card()!),
   card()?.textContent)
 check('…and says so', text().includes('Offboarding started'))
+await openTab('Details')
 await choose('Status', 'Active')
 check('back to active from left says it cancels the offboarding',
   field('Status')?.textContent?.includes('Saving cancels their offboarding'), field('Status')?.textContent)
@@ -224,7 +233,7 @@ check('back to active from left says it cancels the offboarding',
 reset()
 signInAs(PEOPLE.hr)
 cancelSaras()
-await mountApp('/employees/e-sara')
+await mountApp('/employees/e-sara?tab=details')
 await choose('Status', 'Terminated')
 await type('Date of separation', '2026-06-30')
 await click(button('Save changes'))
@@ -241,7 +250,7 @@ check('someone already offboarded shows it completed, and is not offered another
 reset()
 signInAs(PEOPLE.hr)
 table('employees').find((e) => e.id === 'e-sara')!.status = 'notice_period'
-await mountApp('/employees/e-sara')
+await mountApp('/employees/e-sara?tab=details')
 await choose('Status', 'Extended probation')
 check('back to extended probation from notice says it cancels their offboarding',
   field('Status')?.textContent?.includes('Saving cancels their offboarding'), field('Status')?.textContent)

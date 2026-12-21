@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link as RouterLink, useNavigate } from 'react-router-dom'
 import {
   Alert,
   Box,
   Button,
   Chip,
+  Divider,
   LinearProgress,
+  Link,
   MenuItem,
   Paper,
   Stack,
@@ -31,15 +33,17 @@ import {
   PEER_CYCLE_STATUS_LABELS,
   PEER_STATE_COLORS,
   PEER_STATE_LABELS,
+  averages,
   cycleLabel,
   defaultDueDate,
   nextQuarter,
   peerError,
   peerState,
   quarterOf,
+  type AssignmentWithAnswers,
   type AssignmentWithCycle,
 } from '../lib/peerReviews'
-import type { DirectoryEntry, MyPeerFeedback as Response, PeerReviewAssignment, PeerReviewCycle } from '../lib/types'
+import type { DirectoryEntry, MyPeerFeedback as Response, PeerReviewAssignment, PeerReviewCycle, PeerReviewQuestion } from '../lib/types'
 import { FormDialog, PersonAvatar } from './common'
 
 /** The signed-in reviewer's peer review forms, newest quarter first. */
@@ -377,5 +381,55 @@ export function MyPeerFeedback() {
         })}
       </Stack>
     </Box>
+  )
+}
+
+/**
+ * HR: what a subject's reviewers wrote in one cycle, with their names: the
+ * average and comments per question, then each one's own words.
+ */
+export function PeerResponses({
+  questions,
+  responses,
+  nameOf,
+}: {
+  questions: PeerReviewQuestion[]
+  responses: AssignmentWithAnswers[]
+  nameOf: (id: string) => string
+}) {
+  return (
+    <>
+      {averages(questions, responses.flatMap((a) => a.answers)).map((q) => (
+        <Box key={q.id} sx={{ py: 1 }}>
+          <Stack direction="row" spacing={2}>
+            <Typography variant="body2" sx={{ flexGrow: 1, fontWeight: 500 }}>
+              {q.prompt}
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+              {formatScore(q.average)} / 5
+            </Typography>
+          </Stack>
+          {responses.map((a) => {
+            const answer = a.answers.find((x) => x.question_id === q.id)
+            return (
+              answer?.comment && (
+                <Typography key={a.id} variant="body2" sx={{ color: 'text.secondary', pl: 2 }}>
+                  {nameOf(a.reviewer_id)} ({answer.rating}): {answer.comment}
+                </Typography>
+              )
+            )
+          })}
+        </Box>
+      ))}
+      <Divider sx={{ my: 1 }} />
+      {responses.map((a) => (
+        <Typography key={a.id} variant="body2" sx={{ py: 0.5, whiteSpace: 'pre-wrap' }}>
+          <Link component={RouterLink} to={`/performance/peer/${a.id}`}>
+            {nameOf(a.reviewer_id)}
+          </Link>
+          : {a.open_feedback || '—'}
+        </Typography>
+      ))}
+    </>
   )
 }

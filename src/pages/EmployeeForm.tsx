@@ -4,7 +4,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   CircularProgress,
   Grid,
   InputAdornment,
@@ -22,6 +21,14 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import { useAuth } from '../auth/AuthProvider'
 import Documents from '../components/Documents'
 import { ConfirmDialog, FormDialog, PageHeader, PersonAvatar, StatusChip } from '../components/common'
+import { ChecklistsCard, type ChecklistKind, type Checklists } from './employee/ChecklistsCard'
+import EquipmentTab from './employee/EquipmentTab'
+import LeavesTab from './employee/LeavesTab'
+import OverviewTab from './employee/OverviewTab'
+import PerformanceTab from './employee/PerformanceTab'
+import ReimbursementsTab from './employee/ReimbursementsTab'
+import SalaryTab from './employee/SalaryTab'
+import type { TabProps } from './employee/useTabData'
 import { DOCS_BUCKET, supabase } from '../lib/supabase'
 import { removeReimbursementFiles } from '../lib/reimbursements'
 import {
@@ -29,8 +36,6 @@ import {
   COMPANY_DOMAIN,
   EMPLOYMENT_TYPE_LABELS,
   LOGIN_METHOD_LABELS,
-  ONBOARDING_STATUS_COLORS,
-  ONBOARDING_STATUS_LABELS,
   STATUS_LABELS,
   formatDate,
   formatEmployeeNumber,
@@ -43,7 +48,7 @@ import {
   type OffboardingSummary,
 } from '../lib/offboarding'
 import { PASSWORD_MIN_LENGTH, generatePassword, setEmployeePassword } from '../lib/passwordLogin'
-import type { Department, Designation, DirectoryEntry, Employee, Onboarding, OrgNode } from '../lib/types'
+import type { Department, Designation, DirectoryEntry, Employee, OrgNode } from '../lib/types'
 
 const EMPTY = {
   employee_number: '',
@@ -120,13 +125,9 @@ function Cell({ wide, children }: { wide?: boolean; children: ReactNode }) {
   return <Grid size={wide ? 12 : { xs: 12, sm: 6, md: 4 }}>{children}</Grid>
 }
 
-// The employee's onboarding (at most one) and offboardings, newest first.
-type Checklists = { onboarding: Pick<Onboarding, 'id' | 'status'> | null; offboardings: OffboardingSummary[] }
-type Kind = 'onboarding' | 'offboarding'
-
 async function loadChecklists(employeeId: string): Promise<Checklists | string> {
   const [onboarding, offboardings] = await Promise.all([
-    supabase.from('onboardings').select('id, status').eq('employee_id', employeeId).maybeSingle(),
+    supabase.from('onboardings').select('id, status, due_date').eq('employee_id', employeeId).maybeSingle(),
     supabase
       .from('offboardings')
       .select('id, status, started_at')
@@ -182,11 +183,18 @@ async function saveChartPlace(nodes: OrgNode[], employeeId: string, place: strin
   return error?.message ?? null
 }
 
-// On an existing record the documents get their own tab, kept in the URL
-// (?tab=documents) so it can be linked to.
+// An existing record's tabs, kept in the URL (?tab=) so they can be linked to.
+// Details is the form; the rest (pages/employee/) bring together what other
+// pages hold about the person, each reading its own when opened.
 const TABS = [
+  { value: 'overview', label: 'Overview' },
   { value: 'details', label: 'Details' },
   { value: 'documents', label: 'Documents' },
+  { value: 'leaves', label: 'Leaves' },
+  { value: 'salary', label: 'Salary' },
+  { value: 'performance', label: 'Performance' },
+  { value: 'equipment', label: 'Equipment' },
+  { value: 'reimbursements', label: 'Reimbursements' },
 ]
 
 const options = (labels: Record<string, string>) =>
@@ -215,7 +223,7 @@ export default function EmployeeForm() {
   // Offering to start an onboarding or offboarding: after creating someone
   // joining, after a status change to notice, left or terminated, or from
   // the buttons on the record.
-  const [offer, setOffer] = useState<Kind | null>(null)
+  const [offer, setOffer] = useState<ChecklistKind | null>(null)
   const [starting, setStarting] = useState(false)
   const [departments, setDepartments] = useState<Department[]>([])
   const [designations, setDesignations] = useState<Designation[]>([])
@@ -289,7 +297,7 @@ export default function EmployeeForm() {
   // A record just created arrives with { offer: 'onboarding' } (and the
   // org chart's refusal, if placing them failed): shown once, then the state
   // is dropped so a reload doesn't show it again.
-  const arrived = location.state as { offer?: Kind; chartError?: string } | null
+  const arrived = location.state as { offer?: ChecklistKind; chartError?: string } | null
   useEffect(() => {
     if (!arrived || !employee || !checklists) return
     if (arrived.offer === 'onboarding' && canStartOnboarding(employee.status, checklists.onboarding))
@@ -368,7 +376,7 @@ export default function EmployeeForm() {
     }
   }
 
-  async function start(kind: Kind) {
+  async function start(kind: ChecklistKind) {
     if (!employee) return
     setStarting(true)
     setChecklistError(null)
@@ -407,6 +415,12 @@ export default function EmployeeForm() {
       (claims.data ?? []).flatMap((c) => [...(c.receipt_paths as string[]), c.transaction_proof_path as string | null]),
     )
     navigate('/employees', { replace: true })
+  }
+
+  const tabProps: TabProps | null = employee && {
+    employee,
+    managerId: chart.nodes.find((n) => n.employee_id === employee.id)?.manager_id ?? null,
+    nameOf: (personId) => chart.people.find((p) => p.id === personId)?.full_name ?? 'a former employee',
   }
 
   if (loading) {
@@ -457,7 +471,7 @@ export default function EmployeeForm() {
         <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
           <Tabs
             value={tab.value}
-            onChange={(_e, value: string) => setParams(value === 'details' ? {} : { tab: value }, { replace: true })}
+            onChange={(_e, value: string) => setParams(value === 'overview' ? {} : { tab: value }, { replace: true })}
             variant="scrollable"
             allowScrollButtonsMobile
           >
@@ -468,8 +482,40 @@ export default function EmployeeForm() {
         </Box>
       )}
 
-      {employee && tab.value === 'documents' ? (
-        <Documents employeeId={employee.id} />
+      {/* The form shows its own error; the overview's card shows the checklists'. */}
+      {employee && error && tab.value !== 'details' && (
+        <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+      {employee && checklistError && tab.value !== 'overview' && (
+        <Alert severity="error" sx={{ mb: 3 }} onClose={() => setChecklistError(null)}>
+          {checklistError}
+        </Alert>
+      )}
+
+      {tabProps && tab.value !== 'details' ? (
+        <>
+          {tab.value === 'overview' && (
+            <OverviewTab {...tabProps} chart={chart.nodes} checklists={checklists}>
+              {(checklists || checklistError) && (
+                <ChecklistsCard
+                  employee={tabProps.employee}
+                  checklists={checklists}
+                  viewerId={me?.id}
+                  error={checklistError}
+                  onStart={setOffer}
+                />
+              )}
+            </OverviewTab>
+          )}
+          {tab.value === 'documents' && <Documents employeeId={tabProps.employee.id} />}
+          {tab.value === 'leaves' && <LeavesTab {...tabProps} />}
+          {tab.value === 'salary' && <SalaryTab {...tabProps} />}
+          {tab.value === 'performance' && <PerformanceTab {...tabProps} />}
+          {tab.value === 'equipment' && <EquipmentTab {...tabProps} />}
+          {tab.value === 'reimbursements' && <ReimbursementsTab {...tabProps} />}
+        </>
       ) : (
         <Stack spacing={3}>
           <Box component="form" onSubmit={save}>
@@ -733,16 +779,6 @@ export default function EmployeeForm() {
             </Stack>
           </Box>
 
-          {employee && (checklists || checklistError) && (
-            <ChecklistsCard
-              employee={employee}
-              checklists={checklists}
-              viewerId={me?.id}
-              error={checklistError}
-              onStart={setOffer}
-            />
-          )}
-
           {employee && isCompanyAdmin && employee.login_method === 'password' && (
             <PasswordLogin employee={employee} />
           )}
@@ -790,92 +826,6 @@ export default function EmployeeForm() {
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       />
     </Box>
-  )
-}
-
-// Where the employee's onboarding and latest offboarding stand, with a link to
-// each, and a button to start one where none exists yet.
-function ChecklistsCard({
-  employee,
-  checklists,
-  viewerId,
-  error,
-  onStart,
-}: {
-  employee: Employee
-  checklists: Checklists | null
-  viewerId: string | undefined
-  error: string | null
-  onStart: (kind: Kind) => void
-}) {
-  const rows = checklists
-    ? [
-        {
-          kind: 'onboarding' as const,
-          label: 'Onboarding',
-          item: checklists.onboarding,
-          canStart: canStartOnboarding(employee.status, checklists.onboarding),
-        },
-        {
-          kind: 'offboarding' as const,
-          label: 'Offboarding',
-          item: checklists.offboardings[0] ?? null,
-          canStart: canStartOffboarding(employee, checklists.offboardings, viewerId),
-        },
-      ]
-    : []
-  return (
-    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
-      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-        Onboarding and offboarding
-      </Typography>
-      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
-        Their checklists under Human Resources.
-      </Typography>
-      <Stack spacing={1.5}>
-        {rows.map((r) => (
-          <Stack
-            key={r.kind}
-            direction="row"
-            spacing={1.5}
-            useFlexGap
-            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
-          >
-            <Typography variant="body2" sx={{ fontWeight: 500, minWidth: 96 }}>
-              {r.label}
-            </Typography>
-            <Box sx={{ flexGrow: 1 }}>
-              {r.item ? (
-                <Chip
-                  size="small"
-                  label={ONBOARDING_STATUS_LABELS[r.item.status]}
-                  color={ONBOARDING_STATUS_COLORS[r.item.status]}
-                />
-              ) : (
-                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                  None
-                </Typography>
-              )}
-            </Box>
-            {r.item && (
-              <Button size="small" component={Link} to={`/hr/${r.kind}/${r.item.id}`}>
-                Open
-              </Button>
-            )}
-            {r.canStart && (
-              <Button size="small" variant="outlined" onClick={() => onStart(r.kind)}>
-                Start {r.kind}
-              </Button>
-            )}
-          </Stack>
-        ))}
-      </Stack>
-      {error && (
-        <Alert severity="error" sx={{ mt: 2 }}>
-          {error}
-        </Alert>
-      )}
-    </Paper>
   )
 }
 

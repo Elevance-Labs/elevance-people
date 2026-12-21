@@ -10,6 +10,7 @@ export type AssignmentWithCycle = PeerReviewAssignment & {
   cycle: Pick<PeerReviewCycle, 'year' | 'quarter' | 'status' | 'due_date'> | null
 }
 export const ASSIGNMENT_WITH_CYCLE = '*, cycle:peer_review_cycles(year, quarter, status, due_date)'
+export const ASSIGNMENT_WITH_CYCLE_AND_ANSWERS = `${ASSIGNMENT_WITH_CYCLE}, answers:peer_review_answers(*)`
 
 // A cycle needs this many questions to open (mirrors peer_cycle_open).
 export const MIN_QUESTIONS = 3

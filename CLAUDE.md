@@ -151,6 +151,7 @@ behaviour).
 | Path | Role |
 |---|---|
 | `src/pages/` | One file per route. Fetches its own data, owns page state. Every page but the Dashboard loads as its own chunk (`src/lazyPages.ts`, through `components/lazyPage`: reloads once if a deploy removed a chunk; everyone's own pages are preloaded when idle). |
+| `src/pages/employee/` | The employee record's tabs but Details and Documents (overview, leaves, salary, performance, equipment, reimbursements) and its onboarding / offboarding card; `EmployeeForm.tsx` hosts them. Each reads its own data when opened (`useTabData`). |
 | `src/pages/home/` | Dashboard, handbook, resources, profile — everyone. |
 | `src/pages/company/` | Company settings pages (company admins; the KPIs, Expectations, Leaves, Holidays and Announcements pages also HR). |
 | `src/pages/leaves/` | Leaves pages: own leaves, requests to approve. |
@@ -211,12 +212,16 @@ behaviour).
   default); write drafts, send for review; company admins approve / reject.
   A name opens that person's salary history. Never your own (RLS).
 - `/employees/new`, `/employees/:id` — `EmployeeForm`: create/edit a record;
-  on edit, tabs *Details* and *Documents* (tab in `?tab=`; deleted documents
-  behind *Show deleted*). Roles, and on edit the company email, are only sent
+  on edit, tabs in `?tab=`: *Overview* (default: what needs attention, a card
+  per area), *Details* (the form), *Documents* (deleted ones behind *Show
+  deleted*), and *Leaves*, *Salary* (appraisals, payroll lines),
+  *Performance*, *Equipment*, *Reimbursements* — read-only, linking to the
+  pages that act, but for HR feedback and the claim dialog. On the viewer's
+  own record, what RLS hides from them is said to be, not shown as empty. Roles, and on edit the company email, are only sent
   by company admins, as is the sign-in method; delete and, for a password
   login, *Set password* are company-admin only. Details are in sections
   (status first); *Manager* is the person's org chart place, written to
-  `org_chart_nodes` after the record (HR's writes, as on the chart). On edit, a card shows the
+  `org_chart_nodes` after the record (HR's writes, as on the chart). On the overview, a card shows the
   onboarding and latest offboarding (link, or start where the RPC allows);
   creating someone joining offers the onboarding, and a status change to
   notice / left / terminated with none offers the offboarding.
@@ -380,19 +385,22 @@ behaviour).
 - `components/Documents.tsx` — an employee's document list: upload to the
   private bucket, open via signed URL, soft delete, *Show deleted* toggle.
 - `components/Leaves.tsx` — leave status chip, approval progress, balance
-  cards, holiday list, and the apply / record / change-dates dialog (reads
+  cards, one person's leaves table, holiday list, and the apply / record / change-dates dialog (reads
   the year's holidays for its count).
 - `components/Performance.tsx` — review state chip, the performance report
   (stat tiles, overall-score chart, month-by-month table) and review list;
-  shared by the Me tab and the person page; the score summary (dashboard).
+  shared by the Me tab, the person page and the employee record; the score
+  summary (dashboard).
 - `components/PrivateNotes.tsx` — a manager's one private note about a report
   (a text block, saved on blur or Save); on the review form and the person
   page, for the current manager only.
 - `components/HrFeedback.tsx` — feedback from HR to one employee: their
   own to read and acknowledge (Me tab), or HR writing and deleting it
-  (person page).
+  (person page, employee record).
+- `components/Salary.tsx` — the salary in force and the salary history table;
+  shared by the profile, appraisals and the employee record.
 - `components/PeerReviews.tsx` — a reviewer's forms list, HR's cycles list
-  and set-up dialog, and the subject's anonymised peer feedback (Me tab).
+  and set-up dialog, a subject's responses with names (HR), and the subject's anonymised peer feedback (Me tab).
 - `components/ManagerFeedback.tsx` — the employee's current 1:1 card (Me tab:
   due date, their review's state, their feedback on the manager), and HR's
   tab: who owes feedback for a month, averages per manager with names, the
@@ -400,9 +408,9 @@ behaviour).
 - `components/Careers.tsx` — the public careers pages' frame (branded theme,
   top bar unless `?branding=off`) and perks; their hooks (branding, the
   param, page title) in `components/useCareers.ts`.
-- `components/Reimbursements.tsx` — claim status chip, and the claim dialog
+- `components/Reimbursements.tsx` — claim status chip, claims table, and the claim dialog
   (details, receipts, history, and the viewer's actions: withdraw, approve,
-  reject, process, disburse); shared by both reimbursement pages.
+  reject, process, disburse); shared by both reimbursement pages and the employee record.
 - `components/Todos.tsx` — the dashboard's *To do* card: reads what the
   viewer's roles may act on and lists the nudges, overdue first.
 - `components/RichText.tsx` — TipTap editor with toolbar (heavy: only the

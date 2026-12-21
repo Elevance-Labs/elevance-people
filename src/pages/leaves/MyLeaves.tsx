@@ -2,15 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   Button,
-  LinearProgress,
   MenuItem,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Typography,
 } from '@mui/material'
@@ -30,7 +22,7 @@ import {
 } from '../../lib/leaves'
 import type { DirectoryEntry, Holiday, LeaveBalance, LeaveType } from '../../lib/types'
 import { ConfirmDialog, PageHeader } from '../../components/common'
-import { BalanceCards, HolidayList, LeaveDialog, LeaveProgress, LeaveStatusChip } from '../../components/Leaves'
+import { BalanceCards, HolidayList, LeaveDialog, LeaveTable } from '../../components/Leaves'
 
 export default function MyLeaves() {
   const { employee } = useAuth()
@@ -150,68 +142,20 @@ export default function MyLeaves() {
 
       <BalanceCards balances={balances} />
 
-      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-        {loading && <LinearProgress />}
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Leave</TableCell>
-                <TableCell>Dates</TableCell>
-                <TableCell align="right">Days</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Approvals</TableCell>
-                <TableCell align="right" />
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {leaves.map((l) => (
-                <TableRow key={l.id} hover sx={{ '&:last-child td': { borderBottom: 0 } }}>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                      {l.leave_type?.name}
-                    </Typography>
-                    {l.reason && (
-                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                        {l.reason}
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    {formatDateRange(l.start_date, l.end_date)}
-                    {l.half_day && (
-                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
-                        Half day
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell align="right">{l.days}</TableCell>
-                  <TableCell>
-                    <LeaveStatusChip status={l.status} />
-                  </TableCell>
-                  <TableCell>
-                    <LeaveProgress leave={l} nameOf={nameOf} managerId={managerId} />
-                  </TableCell>
-                  <TableCell align="right">
-                    {canCancel(l) && (
-                      <Button size="small" color="inherit" onClick={() => setCancelling(l)}>
-                        Cancel
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-              {!loading && !leaves.length && (
-                <TableRow>
-                  <TableCell colSpan={6} sx={{ py: 8, textAlign: 'center', color: 'text.secondary' }}>
-                    No leaves in {year}.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
+      <LeaveTable
+        leaves={leaves}
+        loading={loading}
+        nameOf={nameOf}
+        managerId={managerId}
+        empty={`No leaves in ${year}.`}
+        action={(l) =>
+          canCancel(l) && (
+            <Button size="small" color="inherit" onClick={() => setCancelling(l)}>
+              Cancel
+            </Button>
+          )
+        }
+      />
 
       <Typography variant="h6" component="h2" sx={{ mt: 4, mb: 1.5 }}>
         Holidays in {year}

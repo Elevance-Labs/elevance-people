@@ -715,8 +715,13 @@ function withEmbeds(table: Table, row: Row): Row {
       }
     case 'announcements':
       return { ...row, author: row.created_by ? { full_name: find('employees', row.created_by)?.full_name } : null }
-    case 'payroll_items':
-      return { ...row, ...payrollFigures(row) }
+    case 'payroll_items': {
+      const p = find('payrolls', row.payroll_id)
+      return {
+        ...row, ...payrollFigures(row),
+        payroll: p ? { id: p.id, year: p.year, month: p.month, status: p.status } : null,
+      }
+    }
     case 'payrolls':
       return {
         ...row,
@@ -729,6 +734,10 @@ function withEmbeds(table: Table, row: Row): Row {
     }
     case 'equipment':
       return { ...row, vendor: row.vendor_id ? { name: find('vendors', row.vendor_id)?.name } : null }
+    case 'equipment_assignments': {
+      const e = find('equipment', row.equipment_id)
+      return { ...row, equipment: e ? { description: e.description, identifier: e.identifier } : null }
+    }
     case 'vendors':
       return { ...row, equipment: count('equipment', 'vendor_id', row.id) }
     case 'peer_review_assignments': {

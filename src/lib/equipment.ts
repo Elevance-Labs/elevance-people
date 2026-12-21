@@ -1,5 +1,5 @@
 import { EQUIPMENT_BUCKET, supabase } from './supabase'
-import type { Equipment, EquipmentStatus, Vendor } from './types'
+import type { Equipment, EquipmentAssignment, EquipmentStatus, Vendor } from './types'
 
 // Names the FK: the app embeds the vendor through it.
 export const EQUIPMENT_SELECT =
@@ -7,6 +7,12 @@ export const EQUIPMENT_SELECT =
   'photo_path, assigned_to, assigned_on, created_by, created_at, updated_at, vendor:vendors!equipment_vendor_id_fkey(name)'
 
 export type EquipmentRow = Equipment & { vendor: Pick<Vendor, 'name'> | null }
+
+// What one person has had, each with the item. Names the FK too.
+export type AssignmentRow = EquipmentAssignment & { equipment: Pick<Equipment, 'description' | 'identifier'> }
+export const ASSIGNMENT_WITH_EQUIPMENT =
+  'id, equipment_id, employee_id, assigned_on, assigned_by, unassigned_on, unassigned_by, created_at, ' +
+  'equipment:equipment!equipment_assignments_equipment_id_fkey(description, identifier)'
 
 // The description's limit (equipment_description_check, equipment_request).
 export const EQUIPMENT_DESCRIPTION_MAX = 150

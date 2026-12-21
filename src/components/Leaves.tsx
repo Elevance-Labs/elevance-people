@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import {
   Alert,
   Autocomplete,
@@ -11,6 +11,12 @@ import {
   MenuItem,
   Paper,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   TextField,
   Typography,
 } from '@mui/material'
@@ -149,6 +155,83 @@ export function BalanceCards({ balances }: { balances: LeaveBalance[] }) {
         )
       })}
     </Box>
+  )
+}
+
+// One person's leaves: type, dates, days, status and approvals, with an
+// optional action at the end of each row.
+export function LeaveTable({
+  leaves,
+  loading,
+  nameOf,
+  managerId,
+  empty,
+  action,
+}: {
+  leaves: LeaveWithType[]
+  loading?: boolean
+  nameOf: (id: string | null) => string
+  managerId: string | null
+  empty: string
+  action?: (l: LeaveWithType) => ReactNode
+}) {
+  return (
+    <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+      {loading && <LinearProgress />}
+      <TableContainer>
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableCell>Leave</TableCell>
+              <TableCell>Dates</TableCell>
+              <TableCell align="right">Days</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell>Approvals</TableCell>
+              {action && <TableCell align="right" />}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {leaves.map((l) => (
+              <TableRow key={l.id} hover sx={{ '&:last-child td': { borderBottom: 0 } }}>
+                <TableCell>
+                  <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                    {l.leave_type?.name}
+                  </Typography>
+                  {l.reason && (
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                      {l.reason}
+                    </Typography>
+                  )}
+                </TableCell>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                  {formatDateRange(l.start_date, l.end_date)}
+                  {l.half_day && (
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+                      Half day
+                    </Typography>
+                  )}
+                </TableCell>
+                <TableCell align="right">{l.days}</TableCell>
+                <TableCell>
+                  <LeaveStatusChip status={l.status} />
+                </TableCell>
+                <TableCell>
+                  <LeaveProgress leave={l} nameOf={nameOf} managerId={managerId} />
+                </TableCell>
+                {action && <TableCell align="right">{action(l)}</TableCell>}
+              </TableRow>
+            ))}
+            {!loading && !leaves.length && (
+              <TableRow>
+                <TableCell colSpan={action ? 6 : 5} sx={{ py: 8, textAlign: 'center', color: 'text.secondary' }}>
+                  {empty}
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Paper>
   )
 }
 

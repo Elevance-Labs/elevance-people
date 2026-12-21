@@ -20,9 +20,9 @@ import {
 } from '@mui/material'
 import { useAuth } from '../../auth/AuthProvider'
 import { PageHeader, StatusChip } from '../../components/common'
-import { ReimbursementDialog, ReimbursementStatusChip } from '../../components/Reimbursements'
+import { ClaimsTable, ReimbursementDialog } from '../../components/Reimbursements'
 import { supabase } from '../../lib/supabase'
-import { REIMBURSEMENT_STATUS_LABELS, formatDate, formatDay, formatEmployeeNumber, formatPkr } from '../../lib/constants'
+import { REIMBURSEMENT_STATUS_LABELS, formatEmployeeNumber, formatPkr } from '../../lib/constants'
 import { REIMBURSEMENT_SELECT } from '../../lib/reimbursements'
 import type { DirectoryEntry, Employee, Reimbursement, ReimbursementStatus } from '../../lib/types'
 
@@ -125,53 +125,13 @@ function Claims() {
         )}
       </Stack>
 
-      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-        {loading && <LinearProgress />}
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Employee</TableCell>
-                <TableCell>Expense</TableCell>
-                <TableCell>Date</TableCell>
-                <TableCell align="right">Amount</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Submitted</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {shown.map((c) => (
-                <TableRow
-                  key={c.id}
-                  hover
-                  onClick={() => setOpenId(c.id)}
-                  sx={{ cursor: 'pointer', '&:last-child td': { borderBottom: 0 } }}
-                >
-                  <TableCell>{nameOf(c.employee_id)}</TableCell>
-                  <TableCell sx={{ maxWidth: 320 }}>
-                    <Typography variant="body2" noWrap>
-                      {c.description}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>{formatDate(c.expense_date)}</TableCell>
-                  <TableCell align="right">{formatPkr(Number(c.amount))}</TableCell>
-                  <TableCell>
-                    <ReimbursementStatusChip status={c.status} />
-                  </TableCell>
-                  <TableCell>{formatDay(c.created_at)}</TableCell>
-                </TableRow>
-              ))}
-              {!loading && !shown.length && (
-                <TableRow>
-                  <TableCell colSpan={6} sx={{ py: 8, textAlign: 'center', color: 'text.secondary' }}>
-                    {status ? `No claims ${REIMBURSEMENT_STATUS_LABELS[status].toLowerCase()}.` : 'No claims yet.'}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
+      <ClaimsTable
+        claims={shown}
+        loading={loading}
+        nameOf={nameOf}
+        empty={status ? `No claims ${REIMBURSEMENT_STATUS_LABELS[status].toLowerCase()}.` : 'No claims yet.'}
+        onOpen={(c) => setOpenId(c.id)}
+      />
 
       {openClaim && (
         <ReimbursementDialog

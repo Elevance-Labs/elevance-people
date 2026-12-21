@@ -9,7 +9,15 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  LinearProgress,
+  Paper,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   TextField,
   Typography,
   type ChipProps,
@@ -22,6 +30,7 @@ import {
   REIMBURSEMENT_STATUS_COLORS,
   REIMBURSEMENT_STATUS_LABELS,
   formatDate,
+  formatDay,
   formatDayTime,
   formatPkr,
 } from '../lib/constants'
@@ -50,6 +59,71 @@ export function ReimbursementStatusChip({
       size={size}
       variant={status === 'disbursed' ? 'filled' : 'outlined'}
     />
+  )
+}
+
+/** Claims, a row opening one. With `nameOf`, whose each is comes first. */
+export function ClaimsTable({
+  claims,
+  loading,
+  nameOf,
+  empty,
+  onOpen,
+}: {
+  claims: Reimbursement[]
+  loading?: boolean
+  nameOf?: (id: string | null) => string
+  empty: string
+  onOpen: (claim: Reimbursement) => void
+}) {
+  return (
+    <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+      {loading && <LinearProgress />}
+      <TableContainer>
+        <Table>
+          <TableHead>
+            <TableRow>
+              {nameOf && <TableCell>Employee</TableCell>}
+              <TableCell>Expense</TableCell>
+              <TableCell>Date</TableCell>
+              <TableCell align="right">Amount</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell>Submitted</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {claims.map((c) => (
+              <TableRow
+                key={c.id}
+                hover
+                onClick={() => onOpen(c)}
+                sx={{ cursor: 'pointer', '&:last-child td': { borderBottom: 0 } }}
+              >
+                {nameOf && <TableCell>{nameOf(c.employee_id)}</TableCell>}
+                <TableCell sx={{ maxWidth: 320 }}>
+                  <Typography variant="body2" noWrap>
+                    {c.description}
+                  </Typography>
+                </TableCell>
+                <TableCell>{formatDate(c.expense_date)}</TableCell>
+                <TableCell align="right">{formatPkr(Number(c.amount))}</TableCell>
+                <TableCell>
+                  <ReimbursementStatusChip status={c.status} />
+                </TableCell>
+                <TableCell>{formatDay(c.created_at)}</TableCell>
+              </TableRow>
+            ))}
+            {!loading && !claims.length && (
+              <TableRow>
+                <TableCell colSpan={nameOf ? 6 : 5} sx={{ py: 8, textAlign: 'center', color: 'text.secondary' }}>
+                  {empty}
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Paper>
   )
 }
 

@@ -28,6 +28,7 @@ import {
 import AddIcon from '@mui/icons-material/Add'
 import { useAuth } from '../auth/AuthProvider'
 import { ConfirmDialog, FormDialog, PageHeader, PersonAvatar } from '../components/common'
+import { SalaryHistory } from '../components/Salary'
 import { usePhone } from '../components/usePhone'
 import { supabase } from '../lib/supabase'
 import { SALARY_REVISION_STATUS_LABELS, formatDate } from '../lib/constants'
@@ -457,31 +458,7 @@ export default function Appraisals() {
         <DialogTitle>Salary history · {history && nameOf(history)}</DialogTitle>
         <DialogContent>
           {historyRows.length ? (
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>From</TableCell>
-                  <TableCell align="right">Total</TableCell>
-                  <TableCell align="right">Change</TableCell>
-                  <TableCell />
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {historyRows.map((r, i) => {
-                  const phase = PHASE[phaseOf(r, historyRows)]
-                  return (
-                    <TableRow key={r.id}>
-                      <TableCell>{monthOf(r.effective_from)}</TableCell>
-                      <TableCell align="right">{formatAmount(totalOf(r))}</TableCell>
-                      <TableCell align="right">{changeOf(historyRows[i + 1] ?? null, r) ?? '—'}</TableCell>
-                      <TableCell align="right">
-                        <Chip size="small" label={phase.label} color={phase.color} variant="outlined" />
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+            <SalaryHistory rows={historyRows} compact />
           ) : (
             <Typography sx={{ color: 'text.secondary' }}>No approved salary yet.</Typography>
           )}

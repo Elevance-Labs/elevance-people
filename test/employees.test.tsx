@@ -34,14 +34,14 @@ check('a row opens that employee', location.pathname === '/employees/e-omar', lo
 
 reset()
 signInAs(PEOPLE.hr)
-await mountApp('/employees/e-sara')
+await mountApp('/employees/e-sara?tab=details')
 check('the record loads', valueOf('Full name') === 'Sara Iqbal', valueOf('Full name'))
 check('HR cannot change the access role', field('Access role')?.textContent?.includes('Only a company admin can change this'))
 check('…nor the company email, which is the login',
   field('Company email')?.querySelector('input')?.disabled === true &&
   !!field('Company email')?.textContent?.includes('Only a company admin can change this'))
 check('HR is not offered delete', !button('Delete employee'))
-check('the record opens on its details', tab('Details')?.getAttribute('aria-selected') === 'true' &&
+check('a link straight to the details opens them', tab('Details')?.getAttribute('aria-selected') === 'true' &&
   !text().includes('cnic.pdf'))
 await click(tab('Documents'))
 check('documents have their own tab, kept in the URL', location.search === '?tab=documents', location.search)
@@ -49,7 +49,7 @@ check('documents have their own tab, kept in the URL', location.search === '?tab
 check('her documents are listed, but not the deleted one',
   (await waitFor(() => text().includes('cnic.pdf'))) && !text().includes('old-photo.png'))
 await click(tab('Details'))
-check('…and back to the details', !!valueOf('Full name') && location.search === '', location.search)
+check('…and back to the details', !!valueOf('Full name') && location.search === '?tab=details', location.search)
 
 await type('Phone number', ' 0300 1234567 ')
 await click(button('Save changes'))
@@ -89,7 +89,7 @@ check('only the new department\'s designations are offered',
 // ---------------- sections, and the manager in the org chart ----------------
 reset()
 signInAs(PEOPLE.hr)
-await mountApp('/employees/e-sara')
+await mountApp('/employees/e-sara?tab=details')
 const sections = [...document.querySelectorAll('form .MuiTypography-subtitle1')].map((h) => h.textContent).join()
 check('the form is in sections, status first on its own',
   sections === 'Status,Employment,Department,People Software,Personal,Bank', sections)
@@ -137,7 +137,7 @@ check('taking someone off the chart goes through org_chart_remove',
 
 reset()
 signInAs(PEOPLE.hr)
-await mountApp('/employees/e-amna')
+await mountApp('/employees/e-amna?tab=details')
 check('taking a manager off the chart warns that their reports move up', await (async () => {
   await choose('Manager', 'Not in the org chart')
   return field('Manager')?.textContent?.includes('their reports move up to their manager')
@@ -158,6 +158,7 @@ await type('Company email', 'zara@elevancelabs.com')
 await type('Date of joining', '2026-07-01')
 await choose('Manager', 'Sara Iqbal')
 await click(button('Create employee'))
+await click(tab('Details'))
 const newId = captured.inserts.find((i) => i.table === 'employees') && table('employees').at(-1)?.id
 check('a new record is placed under their manager once it exists',
   JSON.stringify(captured.inserts.find((i) => i.table === 'org_chart_nodes')?.rows) ===
@@ -248,7 +249,7 @@ check('HR cannot set up a password login', field('Sign-in')?.querySelector('[rol
 
 reset()
 signInAs(PEOPLE.companyAdmin)
-await mountApp('/employees/e-sara')
+await mountApp('/employees/e-sara?tab=details')
 check('a company admin can change the access role', !field('Access role')?.textContent?.includes('Only a company admin'))
 check('…and the company email', field('Company email')?.querySelector('input')?.disabled === false)
 await choose('Access role', 'HR Admin')
@@ -304,19 +305,19 @@ const passwordInput = () => field('New password', dialog()!)?.querySelector('inp
 
 reset()
 signInAs(PEOPLE.companyAdmin)
-await mountApp('/employees/e-sara')
+await mountApp('/employees/e-sara?tab=details')
 check('a Google login has no password to set', !button('Set password'))
 
 reset()
 withPasswordLogin()
 signInAs(PEOPLE.hr)
-await mountApp('/employees/e-hina')
+await mountApp('/employees/e-hina?tab=details')
 check('HR cannot set a password', valueOf('Full name') === 'Hina Raza' && !button('Set password'))
 
 reset()
 withPasswordLogin()
 signInAs(PEOPLE.companyAdmin)
-await mountApp('/employees/e-hina')
+await mountApp('/employees/e-hina?tab=details')
 check('a company admin can set a password login\'s password', !!button('Set password') && text().includes('hina@gmail.com'))
 await click(button('Set password'))
 const first = passwordInput()?.value ?? ''
@@ -342,7 +343,7 @@ check('…then closes and says to send it another way',
 
 reset()
 signInAs(PEOPLE.companyAdmin)
-await mountApp('/employees/e-sara')
+await mountApp('/employees/e-sara?tab=details')
 failNext('employees.delete', { message: 'Permission denied' })
 await click(button('Delete employee'))
 await click(button('Delete', dialog()!))
@@ -351,7 +352,7 @@ check('…and the error is shown', text().includes('Permission denied'))
 
 reset()
 signInAs(PEOPLE.companyAdmin)
-await mountApp('/employees/e-sara')
+await mountApp('/employees/e-sara?tab=details')
 failNext('storage.remove', { message: 'Storage is unavailable' })
 await click(button('Delete employee'))
 await click(button('Delete', dialog()!))

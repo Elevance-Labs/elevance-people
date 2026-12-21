@@ -4,6 +4,10 @@ import type { EmployeeStatus, Payroll, PayrollItem, Payslip } from './types'
 export type PayrollListRow = Payroll & { items: Pick<PayrollItem, 'net_salary'>[] }
 export const PAYROLL_LIST = '*, items:payroll_items(net_salary)'
 
+// One person's lines, each with the month it is for.
+export type PayrollItemRow = PayrollItem & { payroll: Pick<Payroll, 'id' | 'year' | 'month' | 'status'> }
+export const PAYROLL_ITEM_WITH_PAYROLL = '*, payroll:payrolls(id, year, month, status)'
+
 // Who can be on a payroll. Mirrors public.is_login_status.
 export const PAYABLE_STATUSES: EmployeeStatus[] = ['probation', 'extended_probation', 'active', 'notice_period']
 
