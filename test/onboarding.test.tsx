@@ -69,6 +69,8 @@ check('hiring goes through application_hire, never application_move',
     p_application_id: 'a-cleared', p_company_email: 'fatima@elevancelabs.com', p_date_of_joining: '2026-07-01',
     p_reason: 'Signed the offer',
   }) && !captured.rpcs.some((r) => r.name === 'application_move'), rpcArgs('application_hire').join(' | '))
+check('…the new employee gets the job\'s title',
+  table('employees').find((e) => e.company_email === 'fatima@elevancelabs.com')?.job_title === 'Frontend Engineer')
 check('…the card moves to Hired', await waitFor(() => column('Hired')?.textContent?.includes('Fatima Shah')))
 check('…and the application links to the new onboarding and employee record, with no undo',
   await waitFor(() => !!button('Open onboarding', d())) && !!button('Employee record', d()) &&

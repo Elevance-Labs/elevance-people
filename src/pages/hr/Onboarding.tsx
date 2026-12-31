@@ -20,6 +20,7 @@ import { PageHeader, PersonAvatar } from '../../components/common'
 import { supabase } from '../../lib/supabase'
 import { ONBOARDING_STATUS_COLORS, ONBOARDING_STATUS_LABELS, formatDate } from '../../lib/constants'
 import { ONBOARDING_LIST, isOverdue, progressOf, type OnboardingListRow } from '../../lib/onboarding'
+import { titleOf } from '../../lib/people'
 import type { DirectoryEntry, OnboardingStatus } from '../../lib/types'
 
 const TABS: OnboardingStatus[] = ['in_progress', 'completed', 'cancelled']
@@ -116,7 +117,7 @@ export default function Onboarding() {
                             {name}
                           </Typography>
                           <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                            {r.employee?.company_email ?? person?.company_email}
+                            {[titleOf(person), r.employee?.company_email ?? person?.company_email].filter(Boolean).join(' · ')}
                           </Typography>
                         </Box>
                       </Box>

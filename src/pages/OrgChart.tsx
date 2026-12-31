@@ -24,6 +24,7 @@ import PersonRemoveOutlinedIcon from '@mui/icons-material/PersonRemoveOutlined'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 import { ConfirmDialog, PageHeader, PersonAvatar, StatusChip } from '../components/common'
+import { titleOf } from '../lib/people'
 import type { DirectoryEntry, OrgNode } from '../lib/types'
 
 const TOP_LEVEL = ''
@@ -247,9 +248,26 @@ export default function OrgChart() {
               <Typography variant="subtitle2" noWrap title={name}>
                 {name}
               </Typography>
-              <Typography variant="caption" component="div" noWrap sx={{ color: 'text.secondary' }}>
-                {person?.designation ?? '—'}
+              <Typography
+                variant="caption"
+                component="div"
+                noWrap
+                title={titleOf(person) ?? undefined}
+                sx={{ color: 'text.secondary' }}
+              >
+                {titleOf(person) ?? '—'}
               </Typography>
+              {person?.designation && person.designation !== titleOf(person) && (
+                <Typography
+                  variant="caption"
+                  component="div"
+                  noWrap
+                  title={person.designation}
+                  sx={{ color: 'text.secondary' }}
+                >
+                  {person.designation}
+                </Typography>
+              )}
               {person?.department && (
                 <Typography variant="caption" component="div" noWrap sx={{ color: 'text.disabled' }}>
                   {person.department}
@@ -377,7 +395,7 @@ export default function OrgChart() {
                     <Box>
                       <Typography variant="body2">{p.full_name}</Typography>
                       <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                        {p.designation ?? p.company_email}
+                        {titleOf(p) ?? p.company_email}
                       </Typography>
                     </Box>
                   </Stack>

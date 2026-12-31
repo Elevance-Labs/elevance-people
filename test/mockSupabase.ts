@@ -92,6 +92,7 @@ function employee(
     login_method: 'google',
     can_claim_reimbursements: false,
     probation_end_date: null,
+    job_title: null,
     created_at: '2024-01-15T09:00:00Z',
     updated_at: '2024-01-15T09:00:00Z',
   }
@@ -796,6 +797,7 @@ function rowsOf(table: Table): Row[] {
       designation: find('designations', e.designation_id)?.title ?? null,
       department: find('departments', e.department_id)?.name ?? null,
       status: e.status,
+      job_title: e.job_title ?? null,
     }))
   }
   return rowsIn(table)
@@ -1349,7 +1351,7 @@ const RPCS: Record<string, (args: Row) => unknown> = {
     rowsIn('employees').push({
       ...employee(employeeId, nextId++, String(a.full_name), String(email), 'member', 'joining',
         (job?.department_id ?? null) as string | null, (job?.designation_id ?? null) as string | null),
-      date_of_joining: joining, personal_email: a.email, phone: a.phone,
+      date_of_joining: joining, personal_email: a.email, phone: a.phone, job_title: job?.title ?? null,
     } as unknown as Row)
     const due = new Date(`${joining}T00:00:00`)
     due.setDate(due.getDate() + 1)
@@ -1725,6 +1727,7 @@ const RPCS: Record<string, (args: Row) => unknown> = {
           review_id: r?.id ?? null, status: r?.status ?? null, due_date: dueOf(String(period)),
           submitted_at: r?.submitted_at ?? null, late: r?.late ?? null, acknowledged_at: r?.acknowledged_at ?? null,
           self_submitted_at: s?.submitted_at ?? null, self_late: s?.late ?? null,
+          job_title: e.job_title ?? null,
         }
       })
       .filter((r) => hr || r.manager_id === me?.id)

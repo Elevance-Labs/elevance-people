@@ -38,6 +38,7 @@ type Row = Pick<
   | 'full_name'
   | 'company_email'
   | 'department_id'
+  | 'job_title'
   | 'employment_type'
   | 'status'
   | 'date_of_joining'
@@ -63,7 +64,7 @@ export default function Employees() {
       supabase
         .from('employees')
         .select(
-          'id, employee_number, full_name, company_email, department_id, employment_type, status, date_of_joining, ' +
+          'id, employee_number, full_name, company_email, department_id, job_title, employment_type, status, date_of_joining, ' +
             'department:departments!employees_department_id_fkey(name), designation:designations!employees_designation_fkey(title)',
         )
         .order('employee_number'),
@@ -86,7 +87,7 @@ export default function Employees() {
         (!status || r.status === status) &&
         (!departmentId || r.department_id === departmentId) &&
         (!q ||
-          [r.full_name, r.company_email, r.designation?.title, r.department?.name, String(r.employee_number)]
+          [r.full_name, r.company_email, r.job_title, r.designation?.title, r.department?.name, String(r.employee_number)]
             .filter(Boolean)
             .some((v) => v!.toLowerCase().includes(q))),
     )
@@ -168,6 +169,7 @@ export default function Employees() {
               <TableRow>
                 <TableCell>Employee</TableCell>
                 <TableCell>No.</TableCell>
+                <TableCell>Job title</TableCell>
                 <TableCell>Designation</TableCell>
                 <TableCell>Department</TableCell>
                 <TableCell>Type</TableCell>
@@ -199,6 +201,7 @@ export default function Employees() {
                   <TableCell sx={{ color: 'text.secondary' }}>
                     {formatEmployeeNumber(r.employee_number)}
                   </TableCell>
+                  <TableCell>{r.job_title ?? '—'}</TableCell>
                   <TableCell>{r.designation?.title ?? '—'}</TableCell>
                   <TableCell>{r.department?.name ?? '—'}</TableCell>
                   <TableCell>{EMPLOYMENT_TYPE_LABELS[r.employment_type]}</TableCell>
@@ -210,7 +213,7 @@ export default function Employees() {
               ))}
               {!loading && !filtered.length && (
                 <TableRow>
-                  <TableCell colSpan={7} sx={{ py: 8, textAlign: 'center', color: 'text.secondary' }}>
+                  <TableCell colSpan={8} sx={{ py: 8, textAlign: 'center', color: 'text.secondary' }}>
                     {rows.length ? 'No employees match your filters.' : 'No employees yet.'}
                   </TableCell>
                 </TableRow>

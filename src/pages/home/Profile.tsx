@@ -39,6 +39,7 @@ import {
   equipmentRequestError,
   oneLine,
 } from "../../lib/equipment";
+import { titleAndLevel } from "../../lib/people";
 import type {
   Employee,
   MyEquipment,
@@ -63,7 +64,7 @@ const TABS = [
 
 const COLUMNS =
   "id, employee_number, full_name, company_email, date_of_joining, probation_end_date, date_of_separation, personal_email, phone, " +
-  "cnic_number, cnic_expiry, dob, bank, iban, emergency_contact, employment_type, status, " +
+  "cnic_number, cnic_expiry, dob, bank, iban, emergency_contact, employment_type, status, job_title, " +
   "department:departments!employees_department_id_fkey(name), designation:designations!employees_designation_fkey(title)";
 
 type OwnRecord = Omit<
@@ -138,6 +139,7 @@ function ProfileDetails({ record }: { record: OwnRecord }) {
         />
         <Detail label="Company email" value={record.company_email} />
         <Detail label="Department" value={record.department?.name} />
+        <Detail label="Job title" value={record.job_title} />
         <Detail label="Designation" value={record.designation?.title} />
         <Detail
           label="Employment type"
@@ -423,7 +425,10 @@ export default function Profile() {
                 {record &&
                   [
                     formatEmployeeNumber(record.employee_number),
-                    record.designation?.title,
+                    titleAndLevel({
+                      job_title: record.job_title,
+                      designation: record.designation?.title,
+                    }),
                     record.department?.name,
                   ]
                     .filter(Boolean)

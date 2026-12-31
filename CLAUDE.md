@@ -346,6 +346,8 @@ behaviour).
   router) and the bucket names.
 - `types.ts` — row shapes for the tables and the directory view. Update it with
   any column change.
+- `people.ts` — how a person is described: job title, else designation
+  (`titleOf`); both, where the level matters (`titleAndLevel`).
 - `constants.ts` — company domain, handbook doc URLs, enum labels/colours (role, status,
   employment type), document types and upload limits, number/date formatting.
   Dates are plain `YYYY-MM-DD`, parsed as local time.
@@ -488,7 +490,10 @@ Full detail in `supabase/schema.sql`.
   an outside address only, check constraint). Statuses
   `probation` / `extended_probation` / `active` / `notice_period` may log in (`is_login_status`).
   `can_claim_reimbursements` is set by HR. Linked to a department and a designation (both optional; a designation needs
-  its department, and the FK keeps them consistent). HR reads/writes all; a
+  its department, and the FK keeps them consistent). The designation is the
+  level (pay, KPIs, expectations); `job_title` (free text, optional, HR; from the
+  job's title on hire) is what they do, and what identifies them to others,
+  the designation standing in when blank. HR reads/writes all; a
   member reads only their own row.
 - `employee_documents` — metadata for files in the private `employee-docs`
   bucket at `<employee_id>/…`. Soft delete only: no client delete grant (rows

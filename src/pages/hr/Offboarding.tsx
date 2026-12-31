@@ -27,6 +27,7 @@ import {
 } from '../../lib/constants'
 import { progressOf } from '../../lib/onboarding'
 import { OFFBOARDING_LIST, signOffOf, type OffboardingListRow } from '../../lib/offboarding'
+import { titleOf } from '../../lib/people'
 import type { DirectoryEntry, OffboardingStatus, OrgNode } from '../../lib/types'
 
 const TABS: OffboardingStatus[] = ['in_progress', 'completed', 'cancelled']
@@ -141,7 +142,7 @@ export default function Offboarding() {
                             {name}
                           </Typography>
                           <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                            {person?.designation ?? person?.company_email}
+                            {titleOf(person) ?? person?.company_email}
                           </Typography>
                         </Box>
                       </Box>

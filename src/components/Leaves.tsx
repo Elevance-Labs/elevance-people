@@ -37,6 +37,7 @@ import {
   yearOf,
   type LeaveWithType,
 } from '../lib/leaves'
+import { titleOf } from '../lib/people'
 import type { DirectoryEntry, Holiday, Leave, LeaveBalance, LeaveStatus, LeaveType } from '../lib/types'
 import { FormDialog, PersonAvatar } from './common'
 
@@ -403,7 +404,7 @@ export function LeaveDialog({
                 <Box>
                   <Typography variant="body2">{p.full_name}</Typography>
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                    {p.designation ?? p.company_email}
+                    {titleOf(p) ?? p.company_email}
                   </Typography>
                 </Box>
               </Stack>

@@ -33,11 +33,12 @@ import {
   peerState,
   type AssignmentWithAnswers,
 } from '../../lib/peerReviews'
+import { titleOf } from '../../lib/people'
 import type { DirectoryEntry, MyPeerReviewer, PeerReviewCycle, PeerReviewQuestion } from '../../lib/types'
 import { ConfirmDialog, PageHeader, PersonAvatar } from '../../components/common'
 import { LowPeerChip, PeerResponses } from '../../components/PeerReviews'
 
-type Person = Pick<DirectoryEntry, 'id' | 'full_name' | 'designation' | 'status'>
+type Person = Pick<DirectoryEntry, 'id' | 'full_name' | 'designation' | 'job_title' | 'status'>
 const LOGIN_STATUSES = ['probation', 'extended_probation', 'active', 'notice_period']
 
 // Picks one person; clears itself after each pick.
@@ -62,7 +63,7 @@ function PersonPicker({ label, options, onPick }: { label: string; options: Pers
             <Box>
               <Typography variant="body2">{p.full_name}</Typography>
               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                {p.designation ?? 'No designation'}
+                {titleOf(p) ?? 'No job title'}
               </Typography>
             </Box>
           </Stack>
@@ -107,7 +108,7 @@ export default function PeerCycle() {
       supabase.from('peer_review_questions').select('*').eq('cycle_id', id!).order('sort_order'),
       supabase.from('peer_review_assignments').select(ASSIGNMENT_WITH_ANSWERS).eq('cycle_id', id!),
       supabase.rpc('my_peer_reviewers', { p_cycle_id: id! }),
-      supabase.from('employee_directory').select('id, full_name, designation, status').order('full_name'),
+      supabase.from('employee_directory').select('id, full_name, designation, job_title, status').order('full_name'),
     ])
     const failure = cycleRes.error ?? questionsRes.error ?? assignmentsRes.error ?? mineRes.error ?? peopleRes.error
     if (failure || !cycleRes.data) setError(failure ? failure.message : 'Peer review cycle not found.')

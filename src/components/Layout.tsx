@@ -59,6 +59,7 @@ import ViewKanbanOutlinedIcon from '@mui/icons-material/ViewKanbanOutlined'
 import WorkOutlineIcon from '@mui/icons-material/WorkOutlined'
 import { useAuth } from '../auth/AuthProvider'
 import { APP_ROLE_LABELS } from '../lib/constants'
+import { titleOf } from '../lib/people'
 import { PASSWORD_MIN_LENGTH } from '../lib/passwordLogin'
 import { supabase } from '../lib/supabase'
 import AppSwitcher from './AppSwitcher'
@@ -371,7 +372,7 @@ export default function Layout() {
                 {employee.company_email}
               </Typography>
               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                {designation ?? APP_ROLE_LABELS[employee.app_role]}
+                {titleOf({ job_title: employee.job_title, designation }) ?? APP_ROLE_LABELS[employee.app_role]}
               </Typography>
             </Box>
             <Divider />

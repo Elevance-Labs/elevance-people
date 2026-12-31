@@ -32,6 +32,7 @@ import {
   progressOf,
   type OnboardingWithEmployee,
 } from '../../lib/onboarding'
+import { titleOf } from '../../lib/people'
 import type { DirectoryEntry, OnboardingTask } from '../../lib/types'
 
 // One new hire's onboarding (HR, and their manager): their checklist, ticked
@@ -116,6 +117,7 @@ export default function OnboardingDetail() {
 
   // Managers can't read employees: the name comes from the directory.
   const name = onboarding.employee?.full_name ?? people.find((p) => p.id === onboarding.employee_id)?.full_name ?? 'Unknown'
+  const title = titleOf(people.find((p) => p.id === onboarding.employee_id))
   const inProgress = onboarding.status === 'in_progress'
   const progress = progressOf(tasks)
   const left = progress.total - progress.done
@@ -126,6 +128,7 @@ export default function OnboardingDetail() {
         title={name}
         subtitle={
           <>
+            {title && `${title} · `}
             {onboarding.employee && `Joining ${formatDate(onboarding.employee.date_of_joining)} · `}
             Due {formatDate(onboarding.due_date)}
             {isHr && (

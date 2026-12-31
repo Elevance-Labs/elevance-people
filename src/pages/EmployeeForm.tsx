@@ -48,6 +48,7 @@ import {
   type OffboardingSummary,
 } from '../lib/offboarding'
 import { PASSWORD_MIN_LENGTH, generatePassword, setEmployeePassword } from '../lib/passwordLogin'
+import { titleAndLevel } from '../lib/people'
 import type { Department, Designation, DirectoryEntry, Employee, OrgNode } from '../lib/types'
 
 const EMPTY = {
@@ -64,6 +65,7 @@ const EMPTY = {
   dob: '',
   department_id: '',
   designation_id: '',
+  job_title: '',
   bank: '',
   iban: '',
   emergency_contact: '',
@@ -457,7 +459,10 @@ export default function EmployeeForm() {
           employee
             ? [
                 formatEmployeeNumber(employee.employee_number),
-                designationTitle(employee.designation_id),
+                titleAndLevel({
+                  job_title: employee.job_title,
+                  designation: designationTitle(employee.designation_id) ?? null,
+                }),
                 departmentName(employee.department_id),
               ]
                 .filter(Boolean)
@@ -597,7 +602,7 @@ export default function EmployeeForm() {
 
               <Section
                 title="Department"
-                description="Where they work, and who they report to in the org chart."
+                description="Where they work, their level and what they do, and who they report to in the org chart."
               >
                 <Cell>
                   <TextField
@@ -652,6 +657,14 @@ export default function EmployeeForm() {
                       </MenuItem>
                     ))}
                   </TextField>
+                </Cell>
+                <Cell>
+                  <TextField
+                    {...field('job_title', 'Job title', {
+                      placeholder: 'Senior Backend Developer',
+                      helperText: 'What they do. Shown with their name, such as on the org chart.',
+                    })}
+                  />
                 </Cell>
                 <Cell>
                   <TextField

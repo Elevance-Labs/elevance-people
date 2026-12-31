@@ -21,6 +21,7 @@ import {
   type ReviewWithLines,
 } from '../../lib/performance'
 import { SELF_REVIEW_WITH_LINES, hasSelfReview, type SelfReviewWithLines } from '../../lib/selfReviews'
+import { titleAndLevel } from '../../lib/people'
 import type { DirectoryEntry, PerformanceReview, ReviewExpectation, ReviewKpi } from '../../lib/types'
 import { ConfirmDialog, PageHeader } from '../../components/common'
 import { ReviewStateChip } from '../../components/Performance'
@@ -78,7 +79,7 @@ export default function Review() {
     const review = sortLines(data as unknown as ReviewWithLines)
     const ids = [review.employee_id, review.submitted_by].filter((x): x is string => !!x)
     const [peopleRes, nodeRes, othersRes, selfRes] = await Promise.all([
-      supabase.from('employee_directory').select('id, full_name, designation').in('id', ids),
+      supabase.from('employee_directory').select('id, full_name, designation, job_title').in('id', ids),
       supabase.from('org_chart_nodes').select('manager_id').eq('employee_id', review.employee_id).maybeSingle(),
       // The person's other reviews decide what the draft does with the goal.
       supabase.from('performance_reviews').select('id, period, status, goal_set').eq('employee_id', review.employee_id),
@@ -207,7 +208,7 @@ export default function Review() {
     <>
       <PageHeader
         title={`${own ? 'Your' : `${person?.full_name ?? 'Employee'}'s`} ${monthLabel(draft.period)} review`}
-        subtitle={[person?.designation, `Due ${formatDate(draft.due_date)}`, score != null && `Overall ${formatScore(score)} / 5`,
+        subtitle={[titleAndLevel(person), `Due ${formatDate(draft.due_date)}`, score != null && `Overall ${formatScore(score)} / 5`,
           selfScore != null && `${selfLabel} ${formatScore(selfScore)} / 5`]
           .filter(Boolean)
           .join(' · ')}

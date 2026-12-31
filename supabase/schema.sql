@@ -153,6 +153,9 @@ create table public.employees (
   can_claim_reimbursements boolean not null default false,
   -- Set by HR; never before joining.
   probation_end_date date,
+  -- Set by HR: what they do (Senior Backend Developer), free text. The
+  -- designation is their level, which pay, KPIs and expectations follow.
+  job_title          text,
   -- Company addresses always sign in with Google; anything else only by password.
   constraint employees_company_email_check
     check (company_email = lower(company_email)
@@ -168,7 +171,9 @@ create table public.employees (
   constraint employees_designation_needs_department
     check (designation_id is null or department_id is not null),
   constraint employees_probation_end_check
-    check (probation_end_date is null or probation_end_date >= date_of_joining)
+    check (probation_end_date is null or probation_end_date >= date_of_joining),
+  constraint employees_job_title_check
+    check (job_title = trim(job_title) and job_title <> '')
 );
 create index employees_department_idx on public.employees (department_id);
 create index employees_designation_idx on public.employees (designation_id, department_id);
@@ -2625,8 +2630,9 @@ end;
 $$;
 
 -- HR only: hire an applicant who has an offer. Creates their employee record
--- (status joining) and their onboarding, due the day after joining, with the
--- checklist copied in, then moves the application to hired.
+-- (status joining, the job's title as theirs) and their onboarding, due the
+-- day after joining, with the checklist copied in, then moves the application
+-- to hired.
 create function public.application_hire(
   p_application_id uuid, p_company_email text, p_date_of_joining date, p_reason text default null)
 returns uuid language plpgsql security definer set search_path = '' as $$
@@ -2653,9 +2659,9 @@ begin
   select * into v_job from public.job_openings where id = v_app.job_opening_id;
 
   insert into public.employees
-    (full_name, company_email, date_of_joining, personal_email, phone, department_id, designation_id, status)
+    (full_name, company_email, date_of_joining, personal_email, phone, department_id, designation_id, job_title, status)
   values (v_app.full_name, lower(trim(p_company_email)), p_date_of_joining, v_app.email, v_app.phone,
-          v_job.department_id, v_job.designation_id, 'joining')
+          v_job.department_id, v_job.designation_id, v_job.title, 'joining')
   returning id into v_employee;
 
   insert into public.onboardings (employee_id, application_id, due_date, created_by)
@@ -4727,12 +4733,13 @@ $$;
 create function public.performance_due(p_period date)
 returns table (employee_id uuid, full_name text, designation text, manager_id uuid, manager_name text,
                review_id uuid, status public.review_status, due_date date, submitted_at timestamptz,
-               late boolean, acknowledged_at timestamptz, self_submitted_at timestamptz, self_late boolean)
+               late boolean, acknowledged_at timestamptz, self_submitted_at timestamptz, self_late boolean,
+               job_title text)
 language sql stable security definer set search_path = '' as $$
   select e.id, e.full_name, g.title, n.manager_id, m.full_name, r.id, r.status,
          (date_trunc('month', p_period)::date + interval '1 month 9 days')::date,
          r.submitted_at, r.late, r.acknowledged_at,
-         s.submitted_at, case when s.submitted_at is not null then s.late end
+         s.submitted_at, case when s.submitted_at is not null then s.late end, e.job_title
     from public.employees e
     left join public.designations g on g.id = e.designation_id
     left join public.org_chart_nodes n on n.employee_id = e.id
@@ -5174,7 +5181,7 @@ $$;
 -- ---------------------------------------------------------------------------
 create view public.employee_directory with (security_invoker = false) as
   select e.id, e.employee_number, e.full_name, e.company_email,
-         g.title as designation, d.name as department, e.status
+         g.title as designation, d.name as department, e.status, e.job_title
     from public.employees e
     left join public.departments d on d.id = e.department_id
     left join public.designations g on g.id = e.designation_id
@@ -5207,11 +5214,11 @@ grant select, delete on public.employees to authenticated;
 grant insert (employee_number, full_name, company_email, date_of_joining, date_of_separation, personal_email,
               phone, cnic_number, cnic_expiry, dob, department_id, designation_id, bank, iban,
               emergency_contact, employment_type, status, app_role, login_method,
-              probation_end_date),
+              probation_end_date, job_title),
       update (employee_number, full_name, company_email, date_of_joining, date_of_separation, personal_email,
               phone, cnic_number, cnic_expiry, dob, department_id, designation_id, bank, iban,
               emergency_contact, employment_type, status, app_role, login_method,
-              can_claim_reimbursements, probation_end_date)
+              can_claim_reimbursements, probation_end_date, job_title)
   on public.employees to authenticated;
 
 grant select on public.employee_documents to authenticated;

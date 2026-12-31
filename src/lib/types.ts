@@ -37,6 +37,8 @@ export interface Employee {
   can_claim_reimbursements: boolean
   // Set by HR; never before joining.
   probation_end_date: string | null
+  // What they do; the designation is their level. Set by HR; may be blank.
+  job_title: string | null
   created_at: string
   updated_at: string
 }
@@ -107,6 +109,7 @@ export interface DirectoryEntry {
   designation: string | null
   department: string | null
   status: EmployeeStatus
+  job_title: string | null
 }
 
 export interface OrgNode {
@@ -715,6 +718,7 @@ export interface ReviewDue {
   // Their self-rating for the month, once submitted (never what it says).
   self_submitted_at: string | null
   self_late: boolean | null
+  job_title: string | null
 }
 
 // An employee's rating of themselves for a month. Their manager reads it once

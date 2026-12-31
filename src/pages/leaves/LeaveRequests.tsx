@@ -43,6 +43,7 @@ import {
   yearOptions,
   type LeaveWithType,
 } from '../../lib/leaves'
+import { titleOf } from '../../lib/people'
 import type { DirectoryEntry, LeaveBalance, LeaveStatus, LeaveType, OrgNode } from '../../lib/types'
 import { ConfirmDialog, FormDialog, PageHeader, PersonAvatar } from '../../components/common'
 import { LeaveDialog, LeaveProgress, LeaveStatusChip } from '../../components/Leaves'
@@ -282,7 +283,7 @@ export default function LeaveRequests() {
                             {nameOf(l.employee_id)}
                           </Typography>
                           <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>
-                            {person?.designation ?? person?.company_email}
+                            {titleOf(person) ?? person?.company_email}
                           </Typography>
                         </Box>
                       </Stack>

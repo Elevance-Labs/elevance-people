@@ -38,6 +38,7 @@ import {
 } from '../../lib/performance'
 import { FEEDBACK_WITH_ANSWERS, type FeedbackWithAnswers } from '../../lib/managerFeedback'
 import type { FeedbackSources } from '../../lib/performanceQuarters'
+import { titleAndLevel } from '../../lib/people'
 import type { DirectoryEntry, HrFeedback, MyPeerFeedback, ReviewDue } from '../../lib/types'
 import { PageHeader, PersonAvatar } from '../../components/common'
 import { ReviewStateChip } from '../../components/Performance'
@@ -337,7 +338,7 @@ function DueList({ scope }: { scope: 'team' | 'people' }) {
                           {r.full_name}
                         </Typography>
                         <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                          {r.designation ?? 'No designation'}
+                          {titleAndLevel({ job_title: r.job_title, designation: r.designation ?? 'No designation' })}
                           {scope === 'team' && noted.has(r.employee_id) && ' · Has private notes'}
                         </Typography>
                       </Box>

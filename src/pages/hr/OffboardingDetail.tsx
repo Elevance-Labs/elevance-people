@@ -31,6 +31,7 @@ import {
 } from '../../lib/constants'
 import { bySection, canTickChecklistTask, progressOf } from '../../lib/onboarding'
 import { offboardingError, signOffOf, type SignOffStep } from '../../lib/offboarding'
+import { titleOf } from '../../lib/people'
 import type { DirectoryEntry, Offboarding, OffboardingReason, OffboardingTask } from '../../lib/types'
 
 const ICONS: Record<SignOffStep, ReactElement> = {
@@ -170,7 +171,7 @@ export default function OffboardingDetail() {
         title={name}
         subtitle={
           <>
-            {person?.designation ?? person?.company_email}
+            {titleOf(person) ?? person?.company_email}
             {' · '}Put on notice {formatDate(offboarding.started_at)}
             {isHr && (
               <>

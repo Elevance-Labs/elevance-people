@@ -13,6 +13,7 @@ import {
   trimOrNull,
   type DesignationWithDepartment,
 } from '../src/lib/company'
+import { titleAndLevel, titleOf } from '../src/lib/people'
 
 const { check, done } = reporter()
 
@@ -31,6 +32,15 @@ check('a timestamp is read as its date part', formatDate('2024-03-01T23:30:00Z')
 check('no date shows a dash', formatDate(null) === '—')
 check('the zone really is west of UTC', new Date('2024-03-01').getDate() === 29,
   'TZ is not pinned — run through `yarn test`')
+
+// ---- job title and designation ----
+check('a job title stands for the person, else the designation',
+  titleOf({ job_title: 'Delivery Manager', designation: 'Lead' }) === 'Delivery Manager' &&
+  titleOf({ job_title: null, designation: 'Lead' }) === 'Lead' && titleOf({}) === null && titleOf(undefined) === null)
+check('both are shown where the level matters, once if they are the same',
+  titleAndLevel({ job_title: 'Delivery Manager', designation: 'Lead' }) === 'Delivery Manager · Lead' &&
+  titleAndLevel({ job_title: 'Lead', designation: 'Lead' }) === 'Lead' &&
+  titleAndLevel({ job_title: null, designation: 'Lead' }) === 'Lead' && titleAndLevel(null) === '')
 
 // ---- embedded counts ----
 check('an embedded count is read', countOf([{ count: 3 }]) === 3)

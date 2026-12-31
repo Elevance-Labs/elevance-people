@@ -43,6 +43,7 @@ import {
   type AssignmentWithAnswers,
   type AssignmentWithCycle,
 } from '../lib/peerReviews'
+import { titleOf } from '../lib/people'
 import type { DirectoryEntry, MyPeerFeedback as Response, PeerReviewAssignment, PeerReviewCycle, PeerReviewQuestion } from '../lib/types'
 import { FormDialog, PersonAvatar } from './common'
 
@@ -52,7 +53,7 @@ export function PeerReviewList() {
   const me = employee!.id
   const navigate = useNavigate()
   const [rows, setRows] = useState<AssignmentWithCycle[]>([])
-  const [names, setNames] = useState<Map<string, Pick<DirectoryEntry, 'full_name' | 'designation'>>>(new Map())
+  const [names, setNames] = useState<Map<string, Pick<DirectoryEntry, 'full_name' | 'designation' | 'job_title'>>>(new Map())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -70,9 +71,9 @@ export function PeerReviewList() {
         const list = (data as unknown as AssignmentWithCycle[]).filter((a) => a.cycle)
         const { data: people } = await supabase
           .from('employee_directory')
-          .select('id, full_name, designation')
+          .select('id, full_name, designation, job_title')
           .in('id', list.map((a) => a.subject_id))
-        const byId = new Map(((people ?? []) as Pick<DirectoryEntry, 'id' | 'full_name' | 'designation'>[]).map((p) => [p.id, p]))
+        const byId = new Map(((people ?? []) as Pick<DirectoryEntry, 'id' | 'full_name' | 'designation' | 'job_title'>[]).map((p) => [p.id, p]))
         setNames(byId)
         setRows(
           list.sort(
@@ -121,7 +122,7 @@ export function PeerReviewList() {
                             {person?.full_name ?? 'Someone no longer here'}
                           </Typography>
                           <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                            {person?.designation ?? ''}
+                            {titleOf(person) ?? ''}
                           </Typography>
                         </Box>
                       </Stack>

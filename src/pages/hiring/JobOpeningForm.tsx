@@ -37,6 +37,7 @@ import {
   type JobOpeningWithNames,
 } from '../../lib/hiring'
 import { isBlankHtml, sanitizeHtml } from '../../lib/richText'
+import { titleOf } from '../../lib/people'
 import type { Department, Designation, DirectoryEntry, JobOpeningStatus } from '../../lib/types'
 
 const EMPTY = {
@@ -89,7 +90,7 @@ function PersonOption({ person }: { person: DirectoryEntry }) {
       <Box>
         <Typography variant="body2">{person.full_name}</Typography>
         <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-          {person.designation ?? person.company_email}
+          {titleOf(person) ?? person.company_email}
         </Typography>
       </Box>
     </Stack>

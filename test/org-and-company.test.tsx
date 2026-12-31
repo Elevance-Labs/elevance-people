@@ -34,11 +34,21 @@ signInAs(PEOPLE.member)
 await mountApp('/org-chart')
 check('the chart is drawn from the directory', !!card('Amna Khan') && !!card('Sara Iqbal'))
 check('reporting lines are nested', managerInChart('Sara Iqbal') === 'Amna Khan', managerInChart('Sara Iqbal'))
-check('a card shows designation and department', card('Sara Iqbal')?.textContent?.includes('Software EngineerEngineering'))
+check('without a job title, a card shows the designation once, and the department',
+  card('Sara Iqbal')?.textContent?.split('Software Engineer').length === 2 &&
+  card('Sara Iqbal')?.textContent?.includes('Software EngineerEngineering'), card('Sara Iqbal')?.textContent)
 check('a member reads the directory, never employees', captured.reads.includes('employee_directory') &&
   !captured.reads.includes('employees'), captured.reads.join())
 check('a member cannot add, remove or drag',
   !button('Add person') && !button('Add report') && card('Sara Iqbal')?.getAttribute('draggable') === 'false')
+
+reset()
+table('employees').find((e) => e.id === 'e-sara')!.job_title = 'Senior Backend Developer'
+signInAs(PEOPLE.member)
+await mountApp('/org-chart')
+check('with one, a card shows the job title, then the designation and department',
+  card('Sara Iqbal')?.textContent?.includes('Senior Backend DeveloperSoftware EngineerEngineering'),
+  card('Sara Iqbal')?.textContent)
 
 reset()
 signInAs(PEOPLE.hr)

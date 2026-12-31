@@ -22,6 +22,12 @@ check('the list shows everyone, with their designation and department',
   row('Sara Iqbal')?.textContent?.includes('Software Engineer') && row('Sara Iqbal')?.textContent?.includes('Engineering'))
 check('employee numbers are shown padded', row('Sara Iqbal')?.textContent?.includes('#0003'))
 const SEARCH = 'Search name, email, department…'
+table('employees').find((e) => e.id === 'e-sara')!.job_title = 'Payments Developer'
+await mountApp('/employees')
+check('a job title is listed beside the designation',
+  row('Sara Iqbal')?.textContent?.includes('Payments DeveloperSoftware Engineer'), row('Sara Iqbal')?.textContent)
+await type(SEARCH, 'payments dev')
+check('search matches job titles', !!row('Sara Iqbal') && !row('Bilal Ahmed'))
 await type(SEARCH, 'people ops')
 check('search matches department names', !!row('Bilal Ahmed') && !row('Sara Iqbal'), text().slice(0, 300))
 await type(SEARCH, '')
@@ -62,7 +68,14 @@ check('…turns empty fields into nulls', hrSave?.values.cnic_number === null &&
 check('…with the employee number as a number', hrSave?.values.employee_number === 3, JSON.stringify(hrSave?.values))
 check('…and updates only that record',
   JSON.stringify(hrSave?.filters) === JSON.stringify([['id', 'eq', 'e-sara']]), JSON.stringify(hrSave?.filters))
+check('…and no job title as null', hrSave?.values.job_title === null)
 check('saving says so', text().includes('Changes saved'))
+await type('Job title', ' Senior Backend Developer ')
+await click(button('Save changes'))
+check('HR sets the job title, sent trimmed',
+  captured.updates.filter((u) => u.table === 'employees').at(-1)?.values.job_title === 'Senior Backend Developer')
+check('…and the header shows it with the designation',
+  text().includes('#0003 · Senior Backend Developer · Software Engineer · Engineering'), text().slice(0, 300))
 
 // Backfilled records carry their real numbers: HR changes them, unique.
 check('HR can change the employee number', valueOf('Employee number') === '3' &&
@@ -95,7 +108,8 @@ check('the form is in sections, status first on its own',
   sections === 'Status,Employment,Department,People Software,Personal,Bank', sections)
 const inSection = (title: string, label: string) =>
   !!field(label, [...document.querySelectorAll('form .MuiPaper-root')].find((p) => p.querySelector('.MuiTypography-subtitle1')?.textContent === title)!)
-check('Department holds the department, designation and manager',
+check('Department holds the department, designation, job title and manager',
+  inSection('Department', 'Job title') &&
   inSection('Department', 'Department') && inSection('Department', 'Designation') && inSection('Department', 'Manager'))
 check('People Software holds the sign-in and access role', inSection('People Software', 'Sign-in') && inSection('People Software', 'Access role'))
 check('the manager is their parent in the org chart', valueOf('Manager') === 'e-amna', valueOf('Manager'))

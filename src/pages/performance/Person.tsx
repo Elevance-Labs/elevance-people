@@ -11,6 +11,7 @@ import {
   type AssignmentWithCycle,
 } from '../../lib/peerReviews'
 import { closedPeerRatings, type PeerRatings } from '../../lib/performanceQuarters'
+import { titleAndLevel } from '../../lib/people'
 import type { DirectoryEntry, MyPeerFeedback } from '../../lib/types'
 import { PageHeader } from '../../components/common'
 import { PerformanceReport, ReviewList } from '../../components/Performance'
@@ -21,7 +22,7 @@ import { PipSection } from '../../components/Pips'
 import { canPutOnPip } from '../../lib/pips'
 import { SelfReviewList } from '../../components/SelfReviews'
 
-type PersonRow = Pick<DirectoryEntry, 'id' | 'full_name' | 'designation' | 'department' | 'status'>
+type PersonRow = Pick<DirectoryEntry, 'id' | 'full_name' | 'designation' | 'job_title' | 'department' | 'status'>
 
 // One person's performance, for HR and their manager: the report from their
 // submitted reviews, and every review (drafts too) to open. RLS decides which
@@ -44,7 +45,7 @@ export default function Person() {
 
   useEffect(() => {
     Promise.all([
-      supabase.from('employee_directory').select('id, full_name, designation, department, status').eq('id', id!).maybeSingle(),
+      supabase.from('employee_directory').select('id, full_name, designation, job_title, department, status').eq('id', id!).maybeSingle(),
       supabase.from('performance_reviews').select(REVIEW_WITH_LINES).eq('employee_id', id!),
       supabase.from('org_chart_nodes').select('manager_id').eq('employee_id', id!).maybeSingle(),
       supabase.from('self_reviews').select(SELF_REVIEW_WITH_LINES).eq('employee_id', id!).eq('status', 'submitted'),
@@ -83,7 +84,7 @@ export default function Person() {
     <>
       <PageHeader
         title={person.full_name}
-        subtitle={[person.designation, person.department].filter(Boolean).join(' · ') || undefined}
+        subtitle={[titleAndLevel(person), person.department].filter(Boolean).join(' · ') || undefined}
         back={isHr ? '/performance?tab=people' : '/performance?tab=team'}
       />
       <Stack spacing={3}>
