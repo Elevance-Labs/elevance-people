@@ -1,8 +1,10 @@
 // Sign-in and who reaches what: the AuthProvider's binding step, and the
 // route and nav gating in App/Layout for each role. The database enforces the
 // same rules with RLS; this proves the app does not offer what it would refuse.
-import { setupDom, reporter, text, button, click, type, field, dialog, navLabels, waitFor } from './setup'
+import { setupDom, reporter, text, button, click, type, field, dialog, navLabels, waitFor, freezeToday } from './setup'
 setupDom()
+// The open job takes applications until the end of 2026.
+freezeToday('2026-06-10')
 
 const { mountApp, location } = await import('./app')
 const { reset, signInAs, captured, authState, failNext, table, PEOPLE, FINANCE } = await import('./mockSupabase')
