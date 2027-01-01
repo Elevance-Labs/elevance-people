@@ -119,12 +119,13 @@ behaviour).
 - **Stored HTML is untrusted.** Job descriptions and announcements are
   sanitised on save and again on render (`lib/richText.ts`); never render one
   any other way.
-- **One shell, four apps.** The theme (indigo, Roboto, bold `h5` titles) and
+- **One shell, four apps.** The theme (indigo, Inter from `src/fonts.css`, bold `h5` titles) and
   the layout (header: switcher, logo, account button with name and role;
   tinted current page; navigation that folds to a rail from **Collapse** at its
   foot, via `components/useNavCollapsed`, one localStorage key shared by the
   apps; the first load is the app's icon over a running bar, `Splash` in `components/common`)
   match Work, Support, People and Grow. A change to either belongs in all four.
+  Exception for now: Grow still has Roboto.
 - **Light, dark or system.** `theme.ts` has both colour schemes (no CSS
   variables, so `theme.palette` is the mode in use); `ThemeProvider` takes
   `themeSettings` (one localStorage key, `elevance.theme`, shared by the
