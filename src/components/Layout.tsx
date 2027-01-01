@@ -306,7 +306,7 @@ export default function Layout() {
               aria-label={navLabel}
               aria-expanded={!rail}
               sx={{
-                flex: rail ? 'none' : 1, minWidth: 0, borderRadius: 2, py: 1, px: rail ? 0 : 1.25, gap: 1.5, color: 'text.secondary',
+                flex: rail ? 'none' : 1, minWidth: 0, borderRadius: 2, py: 1, px: rail ? 0 : 1, gap: 0.75, color: 'text.secondary',
                 justifyContent: rail ? 'center' : 'flex-start', '&:hover': { bgcolor: 'action.hover' },
               }}
             >
