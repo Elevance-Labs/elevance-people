@@ -13,17 +13,21 @@ import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOu
 interface Value {
   title: string
   description: string
+  // What it looks like day to day, shown after "In practice:".
+  practice: string
   icon: ReactElement
   // The tile's accent, and a darker shade of it that reads well as text.
   accent: string
   ink: string
 }
 
+// Word for word from section 2 of the Employee Handbook; keep the two the same.
 const COMPANY_VALUES: Value[] = [
   {
     title: 'Integrity First',
     description:
-      "We build trust through honest communication, ethical decision-making, and taking accountability for our actions. We do what's right, even when no one is watching.",
+      'We earn trust through candor, sound judgment, and accountability. We honor our commitments, surface risks and bad news early, and own our mistakes without spin. Doing the right thing matters most when it costs us convenience or short-term comfort.',
+    practice: 'Flag a slipping estimate on Wednesday, not Friday afternoon.',
     icon: <VerifiedUserOutlinedIcon />,
     accent: '#5c6bc0',
     ink: '#3949ab',
@@ -31,31 +35,35 @@ const COMPANY_VALUES: Value[] = [
   {
     title: 'Continuous Learning',
     description:
-      "We embrace learning opportunities, seek feedback, and support each other's development. We view challenges as chances to improve and innovation as essential to our success.",
+      'We treat skill-building as part of the job, not an afterthought. We ask for direct feedback, share what we learn openly, and turn hard problems and missteps into stronger habits and sharper craft.',
+    practice: 'Don’t solve the same problem twice, capture the lesson so the whole team levels up.',
     icon: <SchoolOutlinedIcon />,
     accent: '#26a69a',
     ink: '#00796b',
   },
   {
-    title: 'Excellence in Work',
+    title: 'Disciplined Excellence',
     description:
-      'We are committed to delivering our best work through dedication, attention to detail, and a strong work ethic. We take pride in our contributions and strive for quality in everything we do.',
+      'We do not confuse late-night heroics with quality. Excellence comes from consistent standards: clear requirements, clean handoffs, realistic commitments, and attention to detail, done reliably even on routine days and without micromanagement.',
+    practice: 'Follow the process so that strong output is repeatable, not dependent on one person rescuing the release.',
     icon: <WorkspacePremiumOutlinedIcon />,
     accent: '#f0a73a',
     ink: '#b26a00',
   },
   {
-    title: 'Collaborative Spirit',
+    title: 'Unity & Collaboration',
     description:
-      'We achieve more together than we ever could alone. We share knowledge freely, support our teammates, and celebrate collective wins while fostering an environment where every voice is heard and valued.',
+      'We put the shared mission ahead of ego, silos, and credit-hoarding. We debate ideas openly so every perspective is heard, and once a decision is made, we commit fully as one team. When something breaks, we fix it together instead of trading blame.',
+    practice: 'Challenge the idea hard inside the room; stand behind the call once you leave it.',
     icon: <Diversity3OutlinedIcon />,
     accent: '#ec6f8c',
     ink: '#c2185b',
   },
   {
-    title: 'Customer-Focus',
+    title: 'Customer Focus',
     description:
-      'We exist to serve our customers and exceed their expectations. Every decision we make considers the customer impact, and we continuously seek to understand and anticipate their needs to deliver exceptional value.',
+      'We exist to create real outcomes for the customers who rely on our work, not just close tasks. We seek to understand their goals, communicate proactively, and speak up respectfully when we see a better path, even when the honest recommendation is harder than simply saying yes.',
+    practice: 'Measure decisions by whether they make the customer’s outcome stronger, not just quieter today.',
     icon: <VolunteerActivismOutlinedIcon />,
     accent: '#8e6cd8',
     ink: '#5e35b1',
@@ -161,7 +169,7 @@ function ValueCard({ value, index }: { value: Value; index: number }) {
           </Typography>
         </Box>
 
-        {/* Back: what the value means. */}
+        {/* Back: what the value means, and what it looks like in practice. */}
         <Box
           aria-hidden={!open}
           sx={{
@@ -176,8 +184,11 @@ function ValueCard({ value, index }: { value: Value; index: number }) {
           <Typography variant="subtitle2" component="p" sx={{ color: readableInk(ink), fontWeight: 700, mb: 1 }}>
             {value.title}
           </Typography>
-          <Typography variant="body2" sx={{ color: 'text.primary', lineHeight: 1.6, flexGrow: 1 }}>
+          <Typography variant="body2" sx={{ color: 'text.primary', lineHeight: 1.6 }}>
             {value.description}
+          </Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary', fontStyle: 'italic', lineHeight: 1.6, mt: 1, flexGrow: 1 }}>
+            {`In practice: ${value.practice}`}
           </Typography>
           <Typography
             variant="caption"

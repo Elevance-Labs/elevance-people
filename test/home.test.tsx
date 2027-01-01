@@ -329,15 +329,16 @@ const visible = (el: Element) => !el.closest('[aria-hidden="true"]')
 const shownText = (card: Element) =>
   [...card.querySelectorAll('p, h3, span')].filter((n) => visible(n) && !n.children.length).map((n) => n.textContent).join(' ')
 check('all five values show, by title',
-  cards.length === 5 && ['Integrity First', 'Continuous Learning', 'Excellence in Work', 'Collaborative Spirit',
-    'Customer-Focus'].every((t, i) => cards[i].querySelector('h3')?.textContent === t),
+  cards.length === 5 && ['Integrity First', 'Continuous Learning', 'Disciplined Excellence', 'Unity & Collaboration',
+    'Customer Focus'].every((t, i) => cards[i].querySelector('h3')?.textContent === t),
   cards.map((c) => c.querySelector('h3')?.textContent).join())
 check('…closed, with the descriptions hidden',
-  cards.every((c) => c.getAttribute('aria-expanded') === 'false') && !shownText(cards[0]).includes('honest communication'),
+  cards.every((c) => c.getAttribute('aria-expanded') === 'false') && !shownText(cards[0]).includes('We earn trust through candor'),
   shownText(cards[0]))
 await click(cards[0])
-check('tapping one opens its description',
-  cards[0].getAttribute('aria-expanded') === 'true' && shownText(cards[0]).includes("We do what's right, even when no one is watching."),
+check('tapping one opens its description, with the example in practice',
+  cards[0].getAttribute('aria-expanded') === 'true' && shownText(cards[0]).includes('We earn trust through candor') &&
+  shownText(cards[0]).includes('In practice: Flag a slipping estimate on Wednesday, not Friday afternoon.'),
   shownText(cards[0]))
 check('…and leaves the others closed', cards.slice(1).every((c) => c.getAttribute('aria-expanded') === 'false'))
 await click(cards[0])
